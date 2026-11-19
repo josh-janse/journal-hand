@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Journal Hand</title>
+<style>
+@font-face{font-family:"Journal Hand";src:url(data:font/otf;base64,%FONT%) format("opentype");}
+:root{--paper:#f6f1e6;--card:#fffdf7;--ink:#1f2a52;--muted:#6b6658;--line:#e3dccb;--miss:#b4502e;}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--paper:#1b1a17;--card:#24221e;--ink:#c9d3f5;--muted:#a39d8d;--line:#3a3730;--miss:#e08a64;}}
+:root[data-theme="dark"]{--paper:#1b1a17;--card:#24221e;--ink:#c9d3f5;--muted:#a39d8d;--line:#3a3730;--miss:#e08a64;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 16px 64px}
+h1{font-family:"Journal Hand";font-weight:400;font-size:64px;margin:0 0 4px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:40px 0 12px;font-weight:600}
+p.sub{color:var(--muted);margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.pair img{width:100%;display:block;border-radius:6px}
+.pair .t{font-family:"Journal Hand";font-size:clamp(20px,3.4vw,34px);white-space:nowrap;overflow:hidden;margin:6px 0 18px;padding-left:4px}
+.lbl{font-size:12px;color:var(--muted)}
+textarea{width:100%;min-height:180px;background:transparent;color:var(--ink);border:none;resize:vertical;font-family:"Journal Hand";font-size:var(--sz,40px);line-height:1.35;outline:none}
+.ctl{display:flex;gap:12px;align-items:center;color:var(--muted);font-size:13px;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.c .g{font-family:"Journal Hand";font-size:40px;line-height:1}
+.c .k{font-size:11px;color:var(--muted);margin-top:6px}
+.c.miss{border-style:dashed} .c.miss .g{visibility:hidden} .c.miss .k{color:var(--miss)}
+ul{padding-left:18px} li{margin:4px 0}
+</style></head><body><main>
+<h1>Journal Hand</h1>
+<p class="sub">v0.1, traced from two journal pages (James 2:18 to 3:9). %N% characters.</p>
+<h2>Photo vs font</h2>
+<div class="card pair">
+<div class="lbl">Photo</div><img src="data:image/jpeg;base64,%IMG1%" alt="Handwritten line from the journal">
+<div class="lbl">Font</div><div class="t">But someone will say, "You have faith and I have</div>
+<div class="lbl">Photo</div><img src="data:image/jpeg;base64,%IMG2%" alt="Handwritten line from the journal">
+<div class="lbl">Font</div><div class="t">How great a forest is set ablaze by such a</div>
+</div>
+<h2>Try it</h2>
+<div class="card"><div class="ctl">Size <input id="sz" type="range" min="18" max="96" value="40"></div>
+<textarea id="ta" spellcheck="false">Not many of you should become teachers, my brothers. For we all stumble in many ways.</textarea></div>
+<h2>Character set</h2>
+<div class="grid">%CELLS%</div>
+<p class="lbl" style="margin-top:10px">Dashed = not on these pages yet: %MISSING%</p>
+</main>
+<script>
+const ta=document.getElementById('ta'),sz=document.getElementById('sz');
+sz.addEventListener('input',()=>ta.style.setProperty('--sz',sz.value+'px'));
+</script></body></html>

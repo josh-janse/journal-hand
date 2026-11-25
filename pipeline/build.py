@@ -5,9 +5,9 @@ from fontTools.pens.t2CharStringPen import T2CharStringPen
 
 OUT = sys.argv[1]
 JOIN = float(os.environ.get('JOIN', '0.02'))
-G = pickle.load(open('glyphs.pkl', 'rb'))
+G = pickle.load(open('glyphs_all.pkl', 'rb'))
 old = pickle.load(open('oldmap.pkl', 'rb'))
-L = pickle.load(open('lines2.pkl', 'rb'))
+L = pickle.load(open('lines2_all.pkl', 'rb'))
 def O(i): return old[i]
 
 # --- picks: int = glyph id (new numbering); ('g', id, x0, x1) crop glyph; ('w', id, x0, x1) crop from whole word
@@ -23,6 +23,13 @@ PICKS = {
  '.': O(437), ',': O(851), ';': O(134), ':': O(976), '!': O(1186), '?': O(603), '-': O(164),
  '—': O(413), '"': O(18), "'": ('g', O(18), 0.0, 0.45),
 }
+# from the font paragraph pages (ids >= 1551)
+PICKS.update({
+ 'q': 1831, 'x': 2272, 'k': 1647,
+ 'C': 1691, 'D': ('g', 1915, 0.0, 0.68), 'M': 1566, 'O': 1865, 'P': ('c', 1608, 0.0, 0.03), 'Q': 1996,
+ 'U': 1794, 'V': ('g', 1622, 0.0, 0.55), 'X': 1799, 'Z': 1754,
+ '4': 2026, '5': 1588, '(': 1838, ')': 1596, '&': 2344, "'": 2044, '/': 2135,
+})
 if len(sys.argv) > 2:
     PICKS.update(json.loads(open(sys.argv[2]).read()))
 
@@ -48,10 +55,17 @@ def get(spec):
     g = G[gid]
     if kind == 'g':
         img, ox, oy = g['img'], g['ox'], g['oy']
+    elif kind == 'c':
+        img, ox, oy = render(word_glyphs(g))
     else:
         img, ox, oy = render(word_glyphs(g))
     W = img.shape[1]; a, b = int(f0 * W), int(f1 * W)
-    sub = np.zeros_like(img); sub[:, a:b] = img[:, a:b]
+    if kind == 'c':  # whole connected components whose left edge falls in [f0, f1]
+        n, lab, st, _ = cv2.connectedComponentsWithStats(img, 8)
+        keep = [i for i in range(1, n) if a <= st[i, 0] <= b]
+        sub = np.isin(lab, keep).astype(np.uint8)
+    else:
+        sub = np.zeros_like(img); sub[:, a:b] = img[:, a:b]
     ys, xs = np.nonzero(sub)
     sub = sub[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     K = g['K']
@@ -113,7 +127,7 @@ def outline(g):
     return contours, min(xs), max(xs), s
 
 NAMES = {'.': 'period', ',': 'comma', ';': 'semicolon', ':': 'colon', '!': 'exclam', '?': 'question',
-         '-': 'hyphen', '—': 'emdash', '"': 'quotedbl', "'": 'quotesingle',
+         '-': 'hyphen', '(': 'parenleft', ')': 'parenright', '&': 'ampersand', '/': 'slash', '—': 'emdash', '"': 'quotedbl', "'": 'quotesingle',
          **{d: n for d, n in zip('0123456789', ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'])}}
 def gname(ch): return NAMES.get(ch, ch)
 
@@ -123,7 +137,7 @@ pen = T2CharStringPen(int(XH * 0.9), None); charstrings['space'] = pen.getCharSt
 for ch, spec in PICKS.items():
     g = get(spec)
     contours, xmin, xmax, s = outline(g)
-    sb = XH * (0.10 if ch in '.,;:!?"\'' else 0.05)
+    sb = XH * (0.10 if ch in '.,;:!?"\'()/' else 0.05)
     sbl = sbr = sb
     if JOIN and isinstance(spec, int) and ch.isalpha():
         a, b = g['slot']; K = g['K']; ww = g['img'].shape[1] / K

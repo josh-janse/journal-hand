@@ -1,7 +1,9 @@
 import cv2, numpy as np, pickle, collections, sys
-G=pickle.load(open('glyphs.pkl','rb'))
+import os
+G=pickle.load(open(os.environ.get('GL','glyphs.pkl'),'rb'))
+OFS=int(os.environ.get('OFS','0'))
 by=collections.defaultdict(list)
-for i,g in enumerate(G): g['gid']=i; by[g['ch']].append(g)
+for i,g in enumerate(G): g['gid']=i+OFS; by[g['ch']].append(g)
 # rank: prefer unclipped, typical size
 for ch,gs in by.items():
     W=np.median([g['img'].shape[1]/g['K']/g['X'] for g in gs]); H=np.median([g['img'].shape[0]/g['K']/g['X'] for g in gs])

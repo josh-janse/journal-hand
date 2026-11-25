@@ -1,4 +1,4 @@
-# 24 MB glyph bank (every cut letter); regenerate with pipeline/seg.py
-pipeline/glyphs.pkl
+# Glyph banks (every cut letter); regenerate with pipeline/seg.py
+pipeline/glyphs*.pkl
 __pycache__/
 .DS_Store

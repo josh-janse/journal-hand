@@ -1,7 +1,9 @@
 import cv2, numpy as np, pickle
 from scipy.signal import find_peaks
 out={}
-for f in ['9087','9088']:
+import os
+PAGES=os.environ.get('PAGES','9087,9088').split(',')
+for f in PAGES:
     ink=(cv2.imread(f'ink{f}.png',0)<128).astype(np.uint8)
     H,W=ink.shape
     peaks=[]
@@ -48,4 +50,4 @@ for f in ['9087','9088']:
         sub=lab[y0:y1,x0:x1]
         for c in cs: img[sub==c['id']]=0
         cv2.imwrite(f'line_{f}_{li:02d}.png',img)
-pickle.dump(out,open('lines.pkl','wb'))
+pickle.dump(out,open(os.environ.get('LINES_OUT','lines.pkl'),'wb'))

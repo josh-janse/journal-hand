@@ -49,3 +49,35 @@ T = {
  25: 'the tongue. It is a restless evil, full of deadly',
  26: 'poison. With it we bless our Lord and Father,',
 }}
+
+# Font paragraph pages (Nov 2026). 9107 = close-up of the final copy, 9104 = first draft.
+T['9107'] = {
+ 0: 'For journal font:',
+ 1: "On Monday 4 March (just after 5 o'clock) we drove",
+ 2: 'past Paternoster and Velddrif. Quiet roads, a',
+ 3: 'quick coffee in Clanwilliam, then the long climb',
+ 4: "over the Cederberg. Dad's old Volvo made it 45km",
+ 5: 'before overheating (again), so Mom & Zinhle',
+ 6: 'waited under a tree while we fixed it.',
+ 7: 'Our Uncle Xola met us at the farm gate with a box',
+ 8: 'of quinces (exactly 54, he counted twice). Over supper',
+ 9: "we talked about Quinn's next move to Pretoria & a",
+ 10: 'Durban trip in October. Zinhle said it was the',
+ 11: "quietest, most excellent day she's had since Xmas.",
+ 12: 'Quite right.',
+}
+T['9104'] = {
+ 0: 'Quite right.',
+ 1: "On Monday 4 March (just after 5 o'clock) we drove",
+ 2: 'past Paternoster and Velddrif. Quiet roads, a quick',
+ 3: 'coffee in Clanwilliam, then the long road / climb over',
+ 4: "the Cederberg. Dad's old Volvo made it 45 km #",
+ 5: 'overheating (again), so Mom & Zinhle waited #',
+ 6: 'a tree while we fixed it.',
+ 7: 'Our Uncle Xola met us at the farm gate with # a',
+ 8: 'box of quinces (exactly 54, he counted twice). #',
+ 9: "supper we talked about Quinn's next move to #",
+ 10: '& a Durban trip in October. Zinhle said it was #',
+ 11: "quietest, most excellent day she's had since Xmas.",
+ 12: None,
+}

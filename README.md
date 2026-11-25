@@ -1,15 +1,18 @@
 # Journal Hand
 
-A font traced from journal handwriting (two pages, James 2:18 to 3:9). v0.1.
+A font traced from journal handwriting. v0.2.
 
-- `fonts/JournalHand-Regular.otf`: the font (58 characters)
+Sources: two journal pages (James 2:18 to 3:9) plus two copies of a paragraph written to cover the
+missing letters ("On Monday 4 March…").
+
+- `fonts/JournalHand-Regular.otf`: the font (76 characters: a–z, A–Z, 0–9, `.,;:!?-—"'()&/`)
 - `preview.html`: photo vs font, type tester, character set
 - `pipeline/`: scripts that turned the photos into the font
-  - `mask.py` ink mask, `lines.py` line detection, `transcript.py` what each line says,
+  - `mask.py` ink mask (first pages), `prep_pages.py` ink mask for the higher-res pages
+    (segments at the first pages' scale, keeps full resolution for outlines)
+  - `lines.py` line detection, `transcript.py` what each line says,
     `seg.py` word and letter cutting, `sheets.py` candidate contact sheets,
     `build.py` picks, tracing and font build, `preview.py` regenerates the preview
-  - `glyphs.pkl` (git-ignored, 24 MB) holds every cut letter with its neighbours, for phase 2
+  - `glyphs_all.pkl` (git-ignored, ~40 MB) holds every cut letter with its neighbours
 
-Missing so far: q x 4 5 C D M O P Q U V X Z ( ) &
-
-Phase 2: contextual alternates (letter forms that change with their neighbours) and th/ks ligatures.
+Next: make letters flow into each other (shared join height, plus real joined pairs like th, an, er).

@@ -1,13 +1,17 @@
 import cv2, numpy as np, pickle, os, sys
 sys.path.insert(0,'.')
 from transcript import T
-d=pickle.load(open('lines.pkl','rb'))
+import json
+PAGES=os.environ.get('PAGES','9087,9088').split(',')
+d=pickle.load(open(os.environ.get('LINES','lines.pkl'),'rb'))
+PSC=json.load(open('pagescale.json')) if os.path.exists('pagescale.json') else {}
 OFF=170; HH=340
 PRI=dict(a=1.0,b=.9,c=.75,d=1.0,e=.75,f=.7,g=.95,h=1.0,i=.4,j=.55,k=.95,l=.4,m=1.5,n=1.0,o=.9,p=1.0,q=1.0,r=.75,s=.75,t=.7,u=1.0,v=.9,w=1.4,x=.9,y=.95,z=.9)
 def prior(ch):
     if ch in PRI: return PRI[ch]
     if ch.isupper(): return 1.2
     if ch in '.,;:\'"!': return .35
+    if ch in '()/': return .45
     if ch in '?': return .7
     if ch=='-': return .8
     return 1.0
@@ -64,10 +68,11 @@ def line_mask(f,lab,li,cs,s):
     return out,idmap,M,(x0,y0,x1,y1)
 
 KH=3
-def line_hires(f,norm,M,shape):
+def line_hires(f,norm,M,shape,ps=1.0):
     S=np.array([[KH,0,0],[0,KH,0],[0,0,1]],np.float32)
     M3=np.vstack([M,[0,0,1]]).astype(np.float32)
-    Mh=(S@M3)[:2]
+    D=np.array([[1/ps,0,0],[0,1/ps,0],[0,0,1]],np.float32)
+    Mh=(S@M3@D)[:2]
     g=cv2.warpAffine(norm,Mh,(shape[1]*KH,shape[0]*KH),flags=cv2.INTER_CUBIC,borderValue=1.2)
     g=cv2.GaussianBlur(g,(0,0),2.2)
     return g
@@ -114,9 +119,10 @@ def dp_cuts(prof,chars,X):
 
 glyphs=[]; report=[]
 os.makedirs('words',exist_ok=True)
-for f in ['9087','9088']:
+for f in PAGES:
     refit(f)
-    lab=np.load(f'lab{f}.npy'); norm=np.load(f'norm{f}.npy').astype(np.float32)
+    lab=np.load(f'lab{f}.npy'); ps=PSC.get(f,1.0)
+    norm=np.load(f'normfull{f}.npy' if f in PSC else f'norm{f}.npy').astype(np.float32)
     comps=d[f]['comps']
     todo=[]
     for li in range(len(d[f]['lines'])):
@@ -126,13 +132,14 @@ for f in ['9087','9088']:
         big=[c for c in cs if c['area']>=200]
         cs=[c for c in cs if c['area']>=200 or min([max(0,max(c['x']-(o['x']+o['w']),o['x']-(c['x']+c['w']))) for o in big] or [0])<60]
         todo.append((li,cs,text))
-    s={'9087':0.325,'9088':0.275}[f]
+    s={'9087':0.325,'9088':0.275}.get(f) or est_slant(f,lab,[(li,cs) for li,cs,_ in todo[::2]])
     print(f,'slant',s)
     d[f]['slant']=s
     for li,cs,text in todo:
         m,idmap,M,box=line_mask(f,lab,li,cs,s)
         t,bt=core_band(m); X=bt-t
-        hg=line_hires(f,norm[box[1]:box[3],box[0]:box[2]],M,m.shape)
+        bx=[int(round(v*ps)) for v in box]
+        hg=line_hires(f,norm[bx[1]:bx[3],bx[0]:bx[2]],M,m.shape,ps)
         mh=cv2.resize(m,(m.shape[1]*KH,m.shape[0]*KH),interpolation=cv2.INTER_NEAREST)
         toks=text.split(' ')
         cp=(m>0).sum(0)
@@ -203,7 +210,7 @@ for f in ['9087','9088']:
                 cv2.line(vis,(wl2+a,t-20),(wl2+a,bt+20),(0,0,255),1)
             cv2.putText(vis,tok,(wl2,HH-12),cv2.FONT_HERSHEY_SIMPLEX,0.8,(255,0,0),1)
         cv2.imwrite(f'words/{f}_{li:02d}.png',vis)
-pickle.dump(glyphs,open('glyphs.pkl','wb'))
-pickle.dump(d,open('lines2.pkl','wb'))
+pickle.dump(glyphs,open(os.environ.get('GOUT','glyphs.pkl'),'wb'))
+pickle.dump(d,open(os.environ.get('LOUT','lines2.pkl'),'wb'))
 for r in report: print(r)
 print(len(glyphs),'glyphs')

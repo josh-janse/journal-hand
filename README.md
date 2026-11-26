@@ -1,6 +1,7 @@
 # Journal Hand
 
-A font traced from journal handwriting. v0.3: letters join the way the handwriting does.
+A font traced from journal handwriting. v0.4: letters join the way the handwriting does, with smoother
+joins and every letter sitting where this hand puts it.
 
 Sources: two journal pages (James 2:18 to 3:9) plus two copies of a paragraph written to cover the
 missing letters ("On Monday 4 March…").
@@ -22,17 +23,42 @@ Letters were cut out of joined words, so each one used to carry stubs of its nei
 ending in flat vertical cuts at different heights. Now, before tracing, `build.py` and `joins.py`:
 
 1. Find each cut stub, trim it back near the letter, and draw a new pen stroke from there to a shared
-   join point. Low joins meet at 118 units on a rising stroke. After b, h, o, r, t, v and w the join
+   join point. Low joins meet at 118 units on a rising stroke. After b, h, o, r, s, t, v and w the join
    is at 292 units, nearly flat, because this hand leaves those letters from the top.
 2. Define each join point and angle once in the final slanted space, so letters from pages with
    different slants still meet on one line. Both strokes run past the join point along the same
-   line and overlap, so there's no seam or step at any size.
+   line and overlap by a little under a pen width, so there's no seam or step at any size.
 3. Build six forms of every lowercase letter: no, low or high lead-in, each with or without an exit.
    `calt` picks the forms from the neighbouring letters.
 4. Add th, he, on, er, an and in as `liga` pairs cut whole from one word, so the stroke between them
    is real ink. Their outer ends go through the same join system.
 5. Finish cuts that aren't joined (word starts and ends, capitals and digits cut from words) with a
-   tapered pen-lift or a shallow rounded end, never a flat edge.
+   tapered pen-lift or a shallow rounded end, never a flat edge. A lead-in stroke appears only when
+   something joins into the letter: on the forms with no entry (the letter starts a word) the lead-in is
+   removed and the letter starts with its own rounded stroke (every lowercase letter except f, p, t, x
+   and z, whose left strokes are part of the letter, and the pairs he on er an in; `noLeadIn` in
+   `build.py`).
+6. Smooth each drawn join: the connector width follows the stub's real (perpendicular) pen width, and
+   around the connector concave corners are rounded with a 30-unit fillet (counters are kept) and the
+   outline gets a light blur and re-threshold, so there's no notch, spur, elbow or valley where the new
+   stroke meets the letter.
+
+`check_joins.py` also looks for valleys: along each junction it follows the joining stroke into both
+letters and reports concave corners sharper than a 15-unit radius, deeper than 8 units (v0.3 had 1527
+such junctions, 444 deeper than 16 units). Most of what remains is 8 to 12 units deep: high exits from
+o, b and h, low entries into the stem of h, and joins after f into letters whose lead-in climbs steeply
+(r, u, v).
+
+## Where letters sit
+
+Every pick is fitted to where this hand usually puts that character, measured over every instance of
+it in the glyph bank (median top and bottom against the line's baseline and the page's x-height).
+Letters without descenders stand on the baseline at their typical height; descender letters hang
+from their typical top. Capitals are scaled to a 700-unit cap height and figures to 620, standing on
+the baseline (a capital's tail or loop well below the line stays below). Punctuation has fixed
+targets (apostrophe and quotes at cap height). This hand writes descenders about 1.6 x-heights deep,
+so below the baseline the outline is eased in smoothly (slope 1 at the baseline, half scale lower
+down), bringing g, j, q and y to about -400 and f and p to about -300.
 
 Build (from `pipeline/`): `python build.py ../fonts/JournalHand-Regular.otf`, then
 `python check_joins.py ../fonts/JournalHand-Regular.otf` and `python preview.py ..`.

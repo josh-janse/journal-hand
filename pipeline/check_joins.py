@@ -1,7 +1,8 @@
 """check_joins.py font.otf [failures.png]: shape every lowercase pair (and every letter next to each real-ink
 pair) with HarfBuzz and test each junction: one connected stroke, no thin neck, no thickness step. Then scan
-every glyph for long straight edges along the cut direction (a sign of a blunt, square-cut end).
-Needs uharfbuzz."""
+every glyph for long straight edges along the cut direction (a sign of a blunt, square-cut end), and look for
+valleys at every junction: a dip or notch in the outline where a join meets a letter (see `valleys`).
+Writes failures.png and, beside it, failures_valleys.png. Needs uharfbuzz."""
 import sys, numpy as np, cv2
 from fontTools.pens.basePen import BasePen
 class Poly(BasePen):
@@ -29,12 +30,59 @@ from fontTools.pens.recordingPen import RecordingPen
 fp = sys.argv[1]; outp = sys.argv[2] if len(sys.argv) > 2 else None
 data = open(fp, 'rb').read(); font = hb.Font(hb.Face(data))
 tt = TTFont(fp); gs = tt.getGlyphSet(); order = tt.getGlyphOrder()
-S0 = 0.3; JY = {'l': 118, 'h': 292}; HIGH = set('bhovwrt')
+S0 = 0.3; JY = {'l': 118, 'h': 292}; HIGH = set('bhovwrts')
 sc = 0.25  # px per unit
 LC = 'abcdefghijklmnopqrstuvwxyz'
 def shape(t):
     b = hb.Buffer(); b.add_str(t); b.guess_segment_properties(); hb.shape(font, b, {})
     return [(order[i.codepoint], p.x_advance) for i, p in zip(b.glyph_infos, b.glyph_positions)]
+# --- valleys. Along each junction (VW units either side of the join point) follow the stroke that carries the
+# join line, column by column (each run overlapping the last), out to the letters on both sides and VIN units
+# into them. In that band (the stroke plus VPAD units above and below) close the outline with a disk of radius
+# VR: what the closing adds outside the ink is a concave corner sharper than the pen could make (a notch, a dip
+# where the join meets the letter). Its depth into the closed shape over VD units is a valley.
+VS = 0.5; VD = 8.0; VR = 15.0; VW = 130.0; VIN = 30.0; VPAD = 30.0
+_k = int(VR * VS) * 2 + 1; _K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (_k, _k))
+def runs1(col):
+    d = np.diff(np.r_[0, col.astype(np.int8), 0]); return list(zip(np.where(d == 1)[0], np.where(d == -1)[0]))
+def valley(gs, g1, g2, a1, c1):
+    a2 = gs[g2].width
+    W = int((a1 + a2 + 800) * VS); H = int(1400 * VS); base = int(950 * VS); x0 = 100 * VS
+    ink = (draw(np.zeros((H, W), np.uint8), gs, g1, x0, base, VS, 1) | draw(np.zeros((H, W), np.uint8), gs, g2, x0 + a1 * VS, base, VS, 1)).astype(np.uint8)
+    yJ = JY['h' if c1 in HIGH else 'l']
+    jx = x0 + (a1 + S0 * yJ) * VS
+    x_c = int(round(jx)); yl = base - yJ * VS
+    rr = runs1(ink[:, x_c]) if 0 <= x_c < W else []
+    hit = [r for r in rr if r[0] <= yl < r[1]]
+    band = np.zeros_like(ink, bool); pad = int(VPAD * VS)
+    if hit:
+        th0 = hit[0][1] - hit[0][0]
+        for step in (-1, 1):
+            cur = hit[0]; inside = 0; x = x_c
+            while abs(x - jx) <= VW * VS and 0 <= x < W:
+                band[max(0, cur[0] - pad):cur[1] + pad, x] = True
+                if cur[1] - cur[0] > 2.2 * th0: inside += 1
+                if inside / VS >= VIN: break
+                x += step
+                if not (0 <= x < W): break
+                nxt = [r for r in runs1(ink[:, x]) if r[0] < cur[1] and r[1] > cur[0]]
+                if not nxt: break
+                cur = (min(r[0] for r in nxt), max(r[1] for r in nxt))
+    closed = cv2.morphologyEx(np.pad(ink, _k), cv2.MORPH_CLOSE, _K)[_k:-_k, _k:-_k]
+    n, lab, st, _ = cv2.connectedComponentsWithStats((ink == 0).astype(np.uint8), 4)
+    outside = np.isin(lab, [i for i in range(1, n) if st[i, 0] == 0 or st[i, 1] == 0 or st[i, 0] + st[i, 2] >= W or st[i, 1] + st[i, 3] >= H])
+    v = (closed > 0) & outside & band
+    if not v.any():
+        return 0.0, None, ink, base, jx, yJ
+    dist = cv2.distanceTransform(closed, cv2.DIST_L2, 5) / VS
+    dv = np.where(v, dist, 0); i = int(np.argmax(dv)); yy, xx = divmod(i, W)
+    return float(dv.max()), (xx, (base - yy) / VS, 0), ink, base, jx, yJ
+def valley_tile(ink, base, jx, yJ, where, label, size=(260, 220)):
+    img = cv2.cvtColor((1 - ink) * 255, cv2.COLOR_GRAY2BGR)
+    if where: cv2.circle(img, (int(where[0]), int(base - where[1] * VS)), 4, (0, 0, 255), -1)
+    yc = int(base - yJ * VS); img = img[max(0, yc - 110):yc + 110, max(0, int(jx) - 130):int(jx) + 130]
+    img = cv2.resize(img, size); cv2.putText(img, label, (3, 14), 0, 0.4, (200, 0, 0), 1); return img
+
 bad = []; tiles = []
 LIGS = sorted({n.split('.')[0] for n in order if '_' in n.split('.')[0] and n.split('.')[0].replace('_', '').isalpha()})
 # each pair is tested bare and inside low (n) and high (o) neighbours, so the mid-word forms (.lx, .hx) are covered
@@ -45,12 +93,14 @@ for a, z in (('', ''), ('n', 'n'), ('o', 'o')):
         s = lg.replace('_', '')
         tests += [a + c + s + z for c in LC] + [a + s + c + z for c in LC]
 def is_lc(n): b = n.split('.')[0]; return b.replace('_', '').isalpha() and b.replace('_', '').islower() and len(b.replace('_', '')) <= 2 and (len(b) == 1 or '_' in b)
+junctions = {}
 for txt in tests:
     gl = shape(txt)
     for k in range(len(gl) - 1):
         (g1, a1), (g2, a2) = gl[k], gl[k + 1]
         if not (is_lc(g1) and is_lc(g2)): continue
         c1 = g1.split('.')[0][-1]
+        junctions.setdefault((g1, g2), (txt, a1, c1))
         W = int((a1 + a2 + 800) * sc); H = int(1400 * sc); base = int(950 * sc); x0 = 100 * sc
         m1 = draw(np.zeros((H, W), np.uint8), gs, g1, x0, base, sc, 1)
         m2 = draw(np.zeros((H, W), np.uint8), gs, g2, x0 + a1 * sc, base, sc, 1)
@@ -102,3 +152,19 @@ print('blunt straight edges:', len(blunt), blunt[:30])
 if outp and tiles:
     rows = [np.hstack(tiles[i:i + 6] + [np.full((120, 240, 3), 255, np.uint8)] * (6 - len(tiles[i:i + 6]))) for i in range(0, len(tiles), 6)]
     cv2.imwrite(outp, np.vstack(rows))
+
+# valleys: a pen join flows on without a dip where the connector meets the letter (see valley() below)
+valleys = []; vt = []
+for (g1, g2), (txt, a1, c1) in sorted(junctions.items()):
+    worst, where, ink, base, jx, yJ = valley(gs, g1, g2, a1, c1)
+    if worst > VD:
+        valleys.append((txt, g1, g2, round(float(worst), 1)))
+        if outp and len(vt) < 72:
+            vt.append(valley_tile(ink, base, jx, yJ, where, f'{g1} {g2} {worst:.0f}'))
+print(f'valleys deeper than {VD:.0f} units: {len(valleys)} (of {len(junctions)} distinct junctions); deeper than 12: {sum(v_[3] > 12 for v_ in valleys)}, than 16: {sum(v_[3] > 16 for v_ in valleys)}')
+for v_ in sorted(valleys, key=lambda t: -t[3])[:25]: print(' ', v_)
+import collections as _c
+print('valleys by glyph:', _c.Counter([v_[1] for v_ in valleys] + [v_[2] for v_ in valleys]).most_common(40))
+if outp and vt:
+    rows = [np.hstack(vt[i:i + 6] + [np.full((220, 260, 3), 255, np.uint8)] * (6 - len(vt[i:i + 6]))) for i in range(0, len(vt), 6)]
+    cv2.imwrite(outp.rsplit('.', 1)[0] + '_valleys.png', np.vstack(rows))

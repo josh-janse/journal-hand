@@ -12,23 +12,23 @@ def O(i): return old[i]
 
 # --- picks: int = glyph id (new numbering); ('g', id, x0, x1) crop glyph; ('w', id, x0, x1) crop from whole word
 PICKS = {
- 'a': O(1038), 'b': O(183), 'c': O(1083), 'd': O(310), 'e': O(1307), 'f': O(882), 'g': O(1030),
- 'h': 47, 'i': O(562), 'j': O(535), 'k': O(664), 'l': O(742), 'm': O(95), 'n': 1056,
- 'o': O(1014), 'p': O(617), 'r': O(764), 's': 291, 't': O(1320), 'u': O(190), 'v': O(272),
+ 'a': O(1038), 'b': O(183), 'c': O(1083), 'd': O(310), 'e': O(1307),
+ 'h': 47, 'i': O(562), 'j': O(535), 'k': O(664), 'l': O(742), 'm': O(95), 'n': 1620,
+ 'o': O(1014), 'r': O(764), 't': O(1320), 'u': O(190), 'v': O(272),
  'w': O(214), 'y': O(602), 'z': O(1168),
- 'A': O(182), 'B': O(0), 'E': O(144), 'F': O(604), 'G': O(434), 'H': O(1144), 'I': O(83),
- 'K': ('g', O(721), 0.0, 0.55), 'L': ('g', 1006, 0.0, 0.45), 'R': O(517), 'S': O(1087), 'W': O(176),
- 'J': ('g', 13, 0.0, 0.81), 'T': 1278, 'N': 5, 'Y': ('g', 288, 0.0, 0.62),
- '0': ('g', 24, 0.52, 1.0), '1': 1386, '2': 206, '3': 716, '6': 720, '7': 4, '8': ('g', 22, 0.42, 1.0), '9': 1387,
+ 'A': O(182), 'B': O(0), 'E': O(144), 'G': O(434), 'H': O(1144), 'I': O(83),
+ 'K': O(721), 'L': ('g', 1006, 0.0, 0.45), 'R': O(517), 'S': 365, 'W': O(176),
+ 'J': ('g', 13, 0.0, 0.81), 'T': ('g', 1278, 0.0, 0.86), 'N': 5, 'Y': ('g', 288, 0.0, 0.62),
+ '0': ('g', 24, 0.62, 1.0), '1': 1386, '2': 206, '3': 716, '6': 720, '7': 4, '8': ('g', 22, 0.42, 1.0), '9': 1387,
  '.': O(437), ',': O(851), ';': O(134), ':': O(976), '!': O(1186), '?': O(603), '-': O(164),
  '—': O(413), '"': O(18), "'": ('g', O(18), 0.0, 0.45),
 }
 # from the font paragraph pages (ids >= 1551)
 PICKS.update({
- 'q': 1831, 'x': 2272, 'k': 1647,
+ 'q': 1953, 'g': 1740, 's': 291, 'x': 2272, 'k': 1647, 'f': 51, 'p': 1122, 'F': 1551,
  'C': 1691, 'D': ('g', 1915, 0.0, 0.68), 'M': 1566, 'O': 1865, 'P': ('c', 1608, 0.0, 0.03), 'Q': 1996,
  'U': 1794, 'V': ('g', 1622, 0.0, 0.55), 'X': 1799, 'Z': 1754,
- '4': 2026, '5': 1588, '(': 1838, ')': 1596, '&': 2344, "'": 2044, '/': 2135,
+ '4': 2026, '5': 1588, '(': 1838, ')': 1596, '&': 2344, "'": ('c', 2409, 0.66, 0.67), '/': 2135,
 })
 if len(sys.argv) > 2:
     PICKS.update(json.loads(open(sys.argv[2]).read()))
@@ -88,7 +88,7 @@ XP = {p: float(np.median(v)) for p, v in page_h.items()}
 CORR = {k: float(np.median(v)) for k, v in line_b.items()}
 print('page x-heights', XP)
 
-UPM = 1000; XH = 400; ASC = 800; DESC = -250
+UPM = 1000; XH = 400; ASC = 800; DESC = -420
 SNAP = set('abcdehiklmnorstuvwxz') | set('ABCDEFGHIKLMNOPRSTUVWXYZ0123456789')
 
 def clean(img, K, X):
@@ -98,8 +98,9 @@ def clean(img, K, X):
     for i in range(1, n):
         if st[i, 4] >= max(0.02 * (X * K) ** 2, 0.03 * big):
             keep[lab == i] = 1
-    keep = cv2.morphologyEx(keep, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
-    return keep
+    # padded first: a closing against the image border would leave the ink flat where it touches the edge
+    keep = cv2.morphologyEx(np.pad(keep, 4), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    return keep[4:-4, 4:-4]
 
 
 # --- which sides of a pick are cuts (flat edges made by the letter cutter or a crop), not pen ends
@@ -117,21 +118,72 @@ def flat_sides(cv):
     f = lambda j: max([(e - s) * J.R for s, e in J.runs(cv.ink[:, j])] + [0]) >= 36
     return f(a), f(b)
 
-def place(g):
-    """cleaned ink + scale and vertical offset, as the v0.2 outline() did"""
-    K = g['K']; X = XP[g['page']]; sc = XH / X
-    img = clean(g['img'], K, X)
-    oy = g['oy'] - CORR.get((g['page'], g['line']), 0.0)
-    bottom = oy + img.shape[0] / K
-    ch = g['ch']
-    if ch in SNAP and (abs(bottom) < 0.25 * X or ch.isupper() or ch.isdigit()):
-        oy -= bottom
-    hgt = img.shape[0] / K
-    if ch.isdigit():
-        sc = 620 / hgt
-    elif ch.isupper() and ch != 'J' and sc * hgt < 540:
-        sc = 640 / hgt
-    return img, K, sc, oy
+def ink_rows(g):
+    """cleaned ink cropped to its rows: (img, top, bottom), top/bottom in 1x units below the line baseline"""
+    X = XP[g['page']]
+    img = clean(g['img'], g['K'], X)
+    if not img.any():
+        img = g['img'].copy()
+    rows = np.nonzero(img.any(1))[0]
+    img = img[rows[0]:rows[-1] + 1]
+    oy = g['oy'] + rows[0] / g['K'] - CORR.get((g['page'], g['line']), 0.0)
+    return img, oy, oy + img.shape[0] / g['K']
+
+# --- typical extents of every character in this hand: median top and bottom of all its bank instances, in units
+# (line baseline 0, page x-height XH). Picks are fitted to these, so every letter sits where this hand usually puts it
+_ext = collections.defaultdict(list)
+for _g in G:
+    if (_g['page'], _g['line']) in CORR:
+        _i, _t, _b = ink_rows(_g); _f = XH / XP[_g['page']]
+        _ext[_g['ch']].append((-_b * _f, -_t * _f))
+TYP = {c: (float(np.median([e[0] for e in v])), float(np.median([e[1] for e in v])), len(v)) for c, v in _ext.items()}
+
+CAP = 700        # cap height: every capital's height above the baseline
+FIG = 620        # figure height
+DESC_LC = set('fgjpqy')
+# punctuation: (bottom, top) targets in units; None keeps that end free (the glyph keeps its page scale)
+PUNCT = {'.': (0, None), ',': (None, 90), ':': (0, None), ';': (None, 420), '!': (0, CAP), '?': (0, CAP),
+         '"': (None, CAP), "'": (None, CAP), '&': (0, CAP), '(': (-170, 780), ')': (-170, 780), '/': (-170, 780),
+         '-': ('mid', 210), '—': ('mid', 230)}
+
+def place(g, ch=None):
+    """cleaned ink, scale and vertical offset (oy = top of the image in 1x units, negative above the baseline).
+    Lowercase: fitted to the character's typical extents in the bank (TYP): letters without descenders stand on
+    the baseline, descender letters hang from their typical top; the scale follows the typical height, kept
+    within 0.8 to 1.25 of the page scale. Capitals and figures: on the line's baseline (a stroke reaching well
+    below it stays below), scaled to CAP / FIG. Punctuation: explicit targets"""
+    ch = ch or g['ch']
+    K = g['K']; X = XP[g['page']]; sc0 = XH / X
+    img, top, bot = ink_rows(g)
+    h1 = bot - top
+    clamp = lambda s: min(max(s, 0.8 * sc0), 1.25 * sc0)
+    letters = ch.replace('_', '')
+    if letters.islower():
+        tb = [TYP.get(c, (0, 400, 0)) for c in letters]
+        ttop = max(t[1] for t in tb)
+        if any(c in DESC_LC for c in letters):
+            tbot = min(t[0] for t in tb)
+            sc = clamp((ttop - tbot) / h1) if min(t[2] for t in tb) >= 5 else sc0
+            return img, K, sc, -ttop / sc
+        # too few instances to trust (z): fit the x-height class instead
+        sc = clamp((ttop if min(t[2] for t in tb) >= 8 else XH) / h1)
+        return img, K, sc, -h1
+    if ch.isupper() or ch.isdigit():
+        H = CAP if ch.isupper() else FIG
+        # a stroke well below the line (a tail or loop) stays below it; otherwise the lowest ink is the baseline
+        base = 0.0 if (bot > 0.6 * X and ch.isupper()) else bot
+        sc = H / (base - top)
+        return img, K, sc, top - base
+    lo, hi = PUNCT.get(ch, (0, None))
+    if lo is not None and hi is not None and lo != 'mid':
+        sc = (hi - lo) / h1
+        return img, K, sc, -hi / sc
+    sc = sc0
+    if lo == 'mid':
+        return img, K, sc, -(hi / sc + h1 / 2)
+    if hi is not None:
+        return img, K, sc, -hi / sc
+    return img, K, sc, -h1 - lo / sc
 
 def to_glyph(cv, shift, adv):
     """trace the canvas; return charstring and lsb in final (slanted) space"""
@@ -169,12 +221,13 @@ NAMES = {'.': 'period', ',': 'comma', ';': 'semicolon', ':': 'colon', '!': 'excl
 def gname(ch): return NAMES.get(ch, ch)
 
 LC = 'abcdefghijklmnopqrstuvwxyz'
-HIGH_EXIT = set('bhovwrt')
+HIGH_EXIT = set('bhovwrts')
 def lowercase_forms(ch, g, spec, cuts=None):
     """the six joining forms of a lowercase letter (or a real-ink pair named like t_h):
     entry none/low/high x exit none/native. The exit height follows the last letter"""
-    img, K, sc, oy = place(g)
+    img, K, sc, oy = place(g, ch)
     base = J.Canvas(img, K, sc, oy, L[g['page']]['slant'])
+    J.compress_desc(base)
     cutL, cutR = cuts if cuts else cut_sides(spec, g)
     fl, fr = flat_sides(base); cutL |= fl; cutR |= fr
     ov = OVR.get(ch, {})
@@ -207,7 +260,12 @@ def lowercase_forms(ch, g, spec, cuts=None):
             att = {}
             # left side
             if e == '':
-                if cutL and len(stL) >= 2:
+                lead = J.find_stub(cv, -1, *band['']) if (ov.get('noLeadIn') or NOLEAD_ALL) else []
+                if len(lead) >= 3 and len(lead) * J.R < 0.5 * (cv.ink_xrange()[1] - cv.ink_xrange()[0]):
+                    # nothing joins into this form (the letter starts a word): the lead-in stroke goes
+                    # completely and the letter starts with its own rounded stroke
+                    J.round_cut(cv, lead)
+                elif cutL and len(stL) >= 2:
                     A, r, d = J.stub_end(cv, stL, ov.get('keepL', J.KEEP)); J.finish(cv, A, r, d)
             elif e == 'l' and len(stL) >= 2 and not ov.get('bandL'):
                 att['L'] = J.stub_end(cv, stL, ov.get('keepL', J.KEEP))
@@ -243,13 +301,32 @@ def lowercase_forms(ch, g, spec, cuts=None):
                 J.connect(cv, A, r, d, Jp, cv.fdir(m), J.TJ / 2, entering=False)
             else:
                 adv = int(round(xr + J.SB - shift))
+            J.smooth_joins(cv)
             name = ch + ('.' + e + ('x' if x else '') if (e or x) else '')
             out[name] = (cv, shift, adv)
     return out
 
 # per-letter adjustments (units): keepL/keepR stub length kept, bandL/bandR force attaching to the outermost ink
 # in a height band instead of the stub, gapL/gapR extra connector length
-OVR = {}
+NOLEAD_ALL = bool(os.environ.get('NOLEAD_ALL'))   # testing aid: apply noLeadIn to every letter
+OVR = {
+    # a low lead-in into t climbed to the crossbar's cut stub and left a sliver of paper beside the stem:
+    # attach it lower on the stem instead
+    't': {'bandL': True, 'bandLl': (40, 200)},
+    't_h': {'bandL': True, 'bandLl': (40, 200)},
+    # the lead-in into x came down to the tip of its lower arm and left a notch under the join: keep less of the
+    # arm and give the connector more room
+    'x': {'keepL': 8, 'gapL': 30},
+    # f leaves from a short crossbar right beside its stem: a longer exit stroke keeps the join from dropping
+    # steeply into a notch before the next letter
+    'f': {'gapR': 30},
+}
+# a lead-in stroke shows only when something joins into the letter: on the forms with no entry (the letter starts
+# a word) these letters lose the lead-in they were cut with. Left out on purpose: letters whose left stroke is
+# part of the letter (the crossbars of f and t, the arms of x and z, the pen-start hook of p); th has none
+for _c in ['a', 'b', 'c', 'd', 'e', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'q', 'r', 's', 'u', 'v', 'w', 'y',
+           'h_e', 'o_n', 'e_r', 'a_n', 'i_n']:
+    OVR.setdefault(_c, {})['noLeadIn'] = True
 if os.path.exists('joins_ovr.json'):
     OVR.update(json.load(open('joins_ovr.json')))
 
@@ -263,8 +340,9 @@ for ch, spec in PICKS.items():
     if ch in LC:
         forms = lowercase_forms(ch, g, spec)
     else:
-        img, K, sc, oy = place(g)
+        img, K, sc, oy = place(g, ch)
         cv = J.Canvas(img, K, sc, oy, L[g['page']]['slant'])
+        J.compress_desc(cv)
         cL, cR = cut_sides(spec, g)
         fl, fr = flat_sides(cv)
         if cL or fl: finish_cut(cv, -1, cL)
@@ -298,7 +376,7 @@ for pair, gid in LIGS.items():
     FORMS[name] = list(forms)
 
 # --- contextual joins: a letter followed by a letter takes its exit form; a letter after an exit takes the
-# entry form matching that exit's height (low, or high after b o r v w)
+# entry form matching that exit's height (low, or high after b h o r s t v w)
 def cls(names): return '[' + ' '.join(names) + ']'
 lc = [c for c in LC if c in PICKS] + [p[0] + '_' + p[1] for p in LIGS]
 xk = {c: ('h' if c[-1] in HIGH_EXIT else 'l') for c in lc}
@@ -325,7 +403,7 @@ fam = 'Journal Hand'
 fb.setupCFF(psName='JournalHand-Regular', fontInfo={'FullName': fam + ' Regular'}, charStringsDict=charstrings, privateDict={})
 fb.setupHorizontalMetrics(metrics)
 fb.setupHorizontalHeader(ascent=ASC, descent=DESC)
-fb.setupNameTable({'familyName': fam, 'styleName': 'Regular', 'fullName': fam + ' Regular', 'psName': 'JournalHand-Regular', 'uniqueFontIdentifier': 'JournalHand-Regular-0.3', 'version': 'Version 0.3 (from journal photos, joined)'})
+fb.setupNameTable({'familyName': fam, 'styleName': 'Regular', 'fullName': fam + ' Regular', 'psName': 'JournalHand-Regular', 'uniqueFontIdentifier': 'JournalHand-Regular-0.4', 'version': 'Version 0.4 (from journal photos, joined)'})
 fb.setupOS2(sTypoAscender=ASC, sTypoDescender=DESC, usWinAscent=ASC + 150, usWinDescent=-DESC + 100, sxHeight=XH, sCapHeight=650)
 fb.setupPost(italicAngle=0)
 fb.addOpenTypeFeatures(fea)

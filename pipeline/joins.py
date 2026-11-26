@@ -22,6 +22,8 @@ SB = 20.0          # sidebearing beyond ink on unjoined sides
 KEEP = 36.0        # how much of a cut stub to keep next to the body
 HMAX = 170.0       # thickest column run that still counts as a connector stub
 SUB = 16           # sub-pixel factor for cv2 drawing (shift=4)
+FILL_REACH = 55.0  # how far from a drawn connector smooth_joins rounds off concave corners (units)
+OVERSHOOT = 0.9    # each connector runs on past its join point by this many pen radii (the neighbours overlap)
 
 
 def runs(col):
@@ -42,19 +44,29 @@ class Canvas:
         f = sc / K / R
         M = np.float32([[f, 0, -self.xa / R], [0, f, (self.yt + oy * sc) / R]])
         warped = cv2.warpAffine(img.astype(np.float32), M, (W, H), flags=cv2.INTER_LINEAR)
+        # each source pixel covers f canvas pixels: blur by about half a source pixel before thresholding, so the
+        # outline follows the stroke instead of the source pixel staircase
+        if f > 1.2:
+            warped = cv2.GaussianBlur(warped, (0, 0), 0.5 * f)
         self.ink = (warped >= 0.5).astype(np.uint8)
 
     def copy(self):
-        c = Canvas.__new__(Canvas); c.__dict__.update(self.__dict__); c.ink = self.ink.copy(); return c
+        c = Canvas.__new__(Canvas); c.__dict__.update(self.__dict__); c.ink = self.ink.copy()
+        c.jm = None if getattr(self, 'jm', None) is None else self.jm.copy()
+        return c
 
     def px(self, x, y): return ((x - self.xa) / R, (self.yt - y) / R)
     def ux(self, cx): return self.xa + cx * R
     def uy(self, cy): return self.yt - cy * R
 
-    def disk(self, x, y, r):
+    def disk(self, x, y, r, mark=False):
         cx, cy = self.px(x, y)
-        cv2.circle(self.ink, (int(round(cx * SUB)), int(round(cy * SUB))), max(1, int(round(r / R * SUB))), 1, -1,
-                   lineType=cv2.LINE_8, shift=4)
+        c, rr = (int(round(cx * SUB)), int(round(cy * SUB))), max(1, int(round(r / R * SUB)))
+        cv2.circle(self.ink, c, rr, 1, -1, lineType=cv2.LINE_8, shift=4)
+        if mark:   # remember where a connector was drawn, for smooth_joins
+            if getattr(self, 'jm', None) is None or self.jm.shape != self.ink.shape:
+                self.jm = np.zeros_like(self.ink)
+            cv2.circle(self.jm, c, rr, 1, -1, lineType=cv2.LINE_8, shift=4)
 
     def stroke(self, pts, radii):
         for (x, y), r in zip(pts, radii):
@@ -157,6 +169,7 @@ def stub_end(cv, stub, keep):
         m = 0.0
     side = -1 if stub[0][0] < stub[-1][0] else 1       # stub listed from the edge inwards
     d = np.array([side, side * m]); d /= np.hypot(*d)
+    r = r / np.hypot(1.0, m)                           # the column run is the vertical cut; the pen width is across it
     return np.array([x, y]), r, d
 
 
@@ -196,12 +209,13 @@ def connect(cv, A, rA, dA, J, dJ, rJ, entering):
     else:          # A -> J
         p0, p1, p2, p3 = A, A + dA * L * 0.42, J - dJ * L * 0.42, J
         r0, r1 = rA, rJ
-    n = int(L / R * 2) + 8
+    n = int(L / R * 4) + 8
     pts, t = bezier(p0, p1, p2, p3, n)
     sm = t * t * (3 - 2 * t)
-    cv.stroke(pts, r0 + (r1 - r0) * sm)
-    ov = rJ * 1.6
-    for u in np.linspace(0, ov, int(ov / R) + 2):
+    for (x, y), r in zip(pts, r0 + (r1 - r0) * sm):
+        cv.disk(x, y, r, mark=True)
+    ov = rJ * OVERSHOOT
+    for u in np.linspace(0, ov, int(ov / R) * 2 + 2):
         q = J - dJ * u if entering else J + dJ * u
         cv.disk(q[0], q[1], rJ)
 
@@ -262,3 +276,63 @@ def round_edge(cv, side, depth=70.0, rad=24.0):
     w = np.clip(1 - d * R / depth, 0, 1)[None, :]
     f = w * g(op) + (1 - w) * g(ink)
     cv.ink = (f >= 0.5).astype(np.uint8)
+
+
+# descenders: this hand writes them about 1.6 x-heights deep. Below the baseline the canvas is remapped by
+# y -> k*y + (1-k)*Y1*sqrt(pi)/2*erf(y/Y1): slope 1 at the baseline (no kink), easing to k further down
+DESC_K = 0.5
+DESC_Y1 = 200.0
+
+
+def desc_map(y):
+    from scipy.special import erf
+    y = np.minimum(np.asarray(y, float), 0.0)
+    return DESC_K * y + (1 - DESC_K) * DESC_Y1 * np.sqrt(np.pi) / 2 * erf(y / DESC_Y1)
+
+
+def compress_desc(cv):
+    H, W = cv.ink.shape
+    yo = cv.uy(np.arange(H) + 0.5)                       # output row centres, units
+    grid = np.linspace(-3000, 0, 6001)
+    yi = np.where(yo < 0, np.interp(yo, desc_map(grid), grid), yo)
+    rows = (cv.yt - yi) / R - 0.5
+    mx = np.tile(np.arange(W, dtype=np.float32), (H, 1))
+    my = np.tile(rows.astype(np.float32)[:, None], (1, W))
+    out = cv2.remap(cv.ink.astype(np.float32), mx, my, cv2.INTER_LINEAR, borderValue=0)
+    cv.ink = (out >= 0.5).astype(np.uint8)
+
+
+def smooth_joins(cv, sigma=9.0, reach=55.0, fillet=30.0, hole=1200.0, fill_reach=FILL_REACH):
+    """smooth the outline where connectors were drawn and where they meet the letter: a Gaussian blur and
+    re-threshold (curvature smoothing: notches, spurs and stamped lumps under ~2 sigma go, straight strokes keep
+    their width and centreline), blended in with a weight that is 1 on the connector and fades to 0 at `reach`"""
+    jm = getattr(cv, 'jm', None)
+    if jm is None or not jm.any():
+        return
+    d = cv2.distanceTransform((jm == 0).astype(np.uint8), cv2.DIST_L2, 5) * R
+    w = np.clip(1 - d / reach, 0, 1)
+    # a small closing first, so the corner where a connector meets a stem becomes a fillet, not a notch
+    k = int(2 * fillet / R) | 1
+    closed = cv2.morphologyEx(np.pad(cv.ink, k), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))[k:-k, k:-k]
+    # the closing must not shrink or fill a counter (the eye of an e, the bowl of an a): keep every enclosed hole
+    n, lab, st, _ = cv2.connectedComponentsWithStats((cv.ink == 0).astype(np.uint8), 4)
+    H_, W_ = cv.ink.shape
+    for i in range(1, n):
+        x, y, ww, hh, a = st[i]
+        if x > 0 and y > 0 and x + ww < W_ and y + hh < H_ and a * R * R >= hole:
+            closed[lab == i] = 0
+    # the fillets apply in full within `fill_reach` of the connector (that covers where it meets the letter, and
+    # a terminal of the letter hanging over it) and fade out over the next 40 units
+    wf = np.clip(1 - (d - fill_reach) / 40.0, 0, 1)
+    ink = wf * closed + (1 - wf) * cv.ink.astype(np.float32)
+    b = cv2.GaussianBlur(ink, (0, 0), sigma / R)
+    cv.ink = ((w * b + (1 - w) * ink) >= 0.5).astype(np.uint8)
+    # slivers of paper trapped between a connector and the letter
+    n, lab, st, _ = cv2.connectedComponentsWithStats((cv.ink == 0).astype(np.uint8), 4)
+    near = w > 0.2
+    for i in range(1, n):
+        x, y, ww, hh, a = st[i]
+        if x == 0 or y == 0 or x + ww >= cv.ink.shape[1] or y + hh >= cv.ink.shape[0]:
+            continue
+        if a * R * R < hole and near[lab == i].mean() > 0.5:
+            cv.ink[lab == i] = 1

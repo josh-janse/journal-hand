@@ -10,6 +10,7 @@ import {
   lineHeight,
   linesPerPage,
   normaliseText,
+  shortDate,
   type Ink,
   type Paper,
 } from "./page";
@@ -21,11 +22,7 @@ const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
 const paperOptions = (Object.keys(PAPERS) as Paper[]).map((k) => ({ value: k, ...PAPERS[k] }));
 
-/** Today as day.month.year, e.g. 4.12.26. */
-function today() {
-  const d = new Date();
-  return `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(-2)}`;
-}
+
 
 let shaperPromise: Promise<Shaper> | null = null;
 function getShaper() {
@@ -57,7 +54,7 @@ export default function Writer() {
   const [size, setSize] = useState(initial.size);
   const [ink, setInk] = useState<Ink>(initial.ink);
   const [paper, setPaper] = useState<Paper>(initial.paper);
-  const date = useMemo(today, []);
+  const date = useMemo(() => shortDate(), []);
   const [lines, setLines] = useState(1);
   const [immersive, setImmersive] = useState(false);
   const [fontReady, setFontReady] = useState(false);
@@ -191,7 +188,7 @@ export default function Writer() {
     setExportState("working");
     try {
       const [shaper, { buildPdf }] = await Promise.all([getShaper(), import("./pdf")]);
-      const bytes = await buildPdf(text, { size, ink, paper }, shaper);
+      const bytes = await buildPdf(text, { size, ink, paper }, shaper, date);
       const d = new Date();
       const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       download(bytes, `journal-${stamp}.pdf`);

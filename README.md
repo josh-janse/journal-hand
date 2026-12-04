@@ -89,7 +89,7 @@ without copying anything.
 **Export PDF** shapes every line with HarfBuzz (harfbuzzjs, the engine Chrome uses), so `calt`
 picks the same join forms and `liga` the same pairs as on screen. It breaks lines with
 HarfBuzz-measured widths and draws each glyph as a vector outline with pdf-lib, at the same size, ink
-and paper colour as the page. The writing column on screen is the PDF's text block scaled to the window, so
+and paper colour as the page, with the date at the top left of the first page. The writing column on screen is the PDF's text block scaled to the window, so
 lines wrap where they will in the PDF, at phone and desktop width. Line breaks were checked against Chrome on
 about 10,000 lines: at desktop width about 1 line in 4,000 can wrap one word differently (a line
 within a tenth of a point of the margin), at phone width none did. A faint dashed "page 2" line shows where
@@ -98,8 +98,8 @@ doesn't have (é, %, @, # and so on) show on screen in a fallback face but are l
 the app lists them after an export.
 `bun scripts/export-test.ts out.pdf [size]` builds a PDF without a browser.
 
-The favicon and app icon are the font's own "j", cream on navy, and the share image says "journal"
-in the hand. `bun scripts/make-icons.ts` redraws them all from the current font (needs ImageMagick).
+The favicon and app icon are the hand's own full stop, black on white, and the share image says
+"journal" in the hand. `bun scripts/make-icons.ts` redraws them all from the current font (needs ImageMagick).
 Once the site has a domain, make `og:image` in `web/index.html` an absolute URL.
 
 **Letters page:** open `#/letters` (for example `http://localhost:5173/#/letters`). It isn't

@@ -1,6 +1,6 @@
 // Draws the favicon and the share (Open Graph) image from the font's own glyphs, shaped with
 // HarfBuzz so joins are real: bun scripts/make-icons.ts
-// Writes public/favicon.svg, public/apple-touch-icon.png, public/icon-512.png and public/og.png
+// Writes public/favicon.svg, favicon-32.png, apple-touch-icon.png, icon-512.png and og.png
 // (PNGs are rendered with ImageMagick's `magick`).
 import * as hb from "harfbuzzjs";
 import { execFileSync } from "child_process";
@@ -17,6 +17,7 @@ const shaper = await createShaper(
 
 const NAVY = "#1d2b5e";
 const CREAM = "#faf4e6";
+const INK = "#1c1c22";
 
 /** Shaped text as SVG paths (font units, y up) plus its ink box. */
 function ink(text: string) {
@@ -46,11 +47,11 @@ function placed(text: string, W: number, H: number, bw: number, bh: number, fill
   return `<g fill="${fill}"${st} transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${s.toFixed(4)} ${(-s).toFixed(4)})">${t.paths}</g>`;
 }
 
-// Favicon: a lowercase j, cream on navy, thickened a little so it holds up at 16 px.
+// Favicon: the hand's own full stop, black ink on a white tile.
 const T = 512;
 const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}">
-<rect width="${T}" height="${T}" rx="116" fill="${NAVY}"/>
-${placed("j", T, T, 330, 410, CREAM, 80)}
+<rect width="${T}" height="${T}" rx="116" fill="#ffffff"/>
+${placed(".", T, T, 250, 250, INK)}
 </svg>
 `;
 writeFileSync(pub("favicon.svg"), favicon);
@@ -65,8 +66,10 @@ const ogSvg = fileURLToPath(new URL("../og.tmp.svg", import.meta.url));
 writeFileSync(ogSvg, og);
 
 const magick = (args: string[]) => execFileSync("magick", args, { stdio: "inherit" });
-magick(["-background", "none", pub("favicon.svg"), "-resize", "180x180", pub("apple-touch-icon.png")]);
+// iOS rounds the corners itself, so the touch icon is full-bleed white.
+magick(["-background", "#ffffff", pub("favicon.svg"), "-resize", "180x180", "-flatten", pub("apple-touch-icon.png")]);
 magick(["-background", "none", pub("favicon.svg"), "-resize", "512x512", pub("icon-512.png")]);
+magick(["-background", "none", pub("favicon.svg"), "-resize", "32x32", pub("favicon-32.png")]);
 magick(["-density", "96", ogSvg, "-resize", "1200x630!", pub("og.png")]);
 execFileSync("rm", [ogSvg]);
-console.log("wrote favicon.svg, apple-touch-icon.png, icon-512.png, og.png");
+console.log("wrote favicon.svg, favicon-32.png, apple-touch-icon.png, icon-512.png, og.png");

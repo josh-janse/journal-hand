@@ -21,6 +21,8 @@ import {
   PAGE_H,
   PAGE_W,
   PAPERS,
+  DATE_BASELINE,
+  DATE_SIZE,
   UPM,
   baselineOffset,
   lineHeight,
@@ -80,7 +82,12 @@ function pathOps(d: string): PDFOperator[] {
   return ops;
 }
 
-export async function buildPdf(text: string, settings: Settings, shaper: Shaper): Promise<Uint8Array> {
+export async function buildPdf(
+  text: string,
+  settings: Settings,
+  shaper: Shaper,
+  date?: string,
+): Promise<Uint8Array> {
   const { size, ink, paper } = settings;
   const L = lineHeight(size);
   const bo = baselineOffset(size);
@@ -94,19 +101,38 @@ export async function buildPdf(text: string, settings: Settings, shaper: Shaper)
   doc.setCreator("Journal Hand");
   doc.setProducer("Journal Hand");
 
-  for (const lines of pages) {
+  const glyphOps = (gid: number) => {
+    let gops = opsCache.get(gid);
+    if (!gops) {
+      gops = pathOps(shaper.path(gid));
+      opsCache.set(gid, gops);
+    }
+    return gops;
+  };
+
+  for (const [pageIndex, lines] of pages.entries()) {
     const page = doc.addPage([PAGE_W, PAGE_H]);
     page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: hexToRgb(PAPERS[paper].hex) });
     const ops: PDFOperator[] = [pushGraphicsState(), setFillingRgbColor(inkRgb.red, inkRgb.green, inkRgb.blue)];
+    if (date && pageIndex === 0) {
+      const ds = DATE_SIZE / UPM;
+      for (const g of shaper.shape(date).glyphs) {
+        const gops = g.gid === 0 ? [] : glyphOps(g.gid);
+        if (gops.length === 0) continue;
+        ops.push(
+          pushGraphicsState(),
+          concatTransformationMatrix(ds, 0, 0, ds, MARGIN_X + g.x * ds, PAGE_H - DATE_BASELINE),
+          ...gops,
+          fill(),
+          popGraphicsState(),
+        );
+      }
+    }
     lines.forEach((line, k) => {
       const baseY = PAGE_H - (MARGIN_TOP + k * L + bo);
       for (const g of line.glyphs) {
         if (g.gid === 0) continue;
-        let gops = opsCache.get(g.gid);
-        if (!gops) {
-          gops = pathOps(shaper.path(g.gid));
-          opsCache.set(g.gid, gops);
-        }
+        const gops = glyphOps(g.gid);
         if (gops.length === 0) continue;
         ops.push(
           pushGraphicsState(),

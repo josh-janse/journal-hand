@@ -21,13 +21,11 @@ const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
 const paperOptions = (Object.keys(PAPERS) as Paper[]).map((k) => ({ value: k, ...PAPERS[k] }));
 
+/** Today as day.month.year, e.g. 4.12.2026. */
 function today() {
   const d = new Date();
-  const weekday = d.toLocaleDateString("en-ZA", { weekday: "long" });
-  const month = d.toLocaleDateString("en-ZA", { month: "long" });
-  return `${weekday} ${d.getDate()} ${month} ${d.getFullYear()}`;
+  return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
 }
-const iconUrl = `${import.meta.env.BASE_URL}favicon.svg`;
 
 let shaperPromise: Promise<Shaper> | null = null;
 function getShaper() {
@@ -232,7 +230,7 @@ export default function Writer() {
   return (
     <div
       className={immersive ? "writer immersive" : "writer"}
-      style={{ "--paper": PAPERS[paper].hex } as React.CSSProperties}
+      style={{ "--paper": PAPERS[paper].hex, "--ink": INKS[ink].hex } as React.CSSProperties}
       onPointerMove={onPointerMove}
       onPointerDown={onPaperDown}
     >
@@ -241,11 +239,9 @@ export default function Writer() {
         animate={{ opacity: immersive ? 0 : 1, y: immersive ? -8 : 0 }}
         transition={spring}
       >
-        <span className="brand">
-          <img src={iconUrl} alt="" width={22} height={22} />
-          <span className="sr-only">Journal, </span>
+        <time className="entry-date" dateTime={new Date().toISOString().slice(0, 10)}>
           {date}
-        </span>
+        </time>
         <span className="stats" aria-live="polite">
           {words} {words === 1 ? "word" : "words"} · {pages} {pages === 1 ? "page" : "pages"}
         </span>

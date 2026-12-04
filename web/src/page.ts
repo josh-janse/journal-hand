@@ -27,11 +27,19 @@ export const INKS: Record<Ink, { label: string; hex: string }> = {
   teal: { label: "Teal", hex: "#14514f" },
 };
 
-export const PAPER_HEX = "#faf4e6";
+export type Paper = "cream" | "white" | "stone" | "sage";
+
+export const PAPERS: Record<Paper, { label: string; hex: string }> = {
+  cream: { label: "Cream", hex: "#faf4e6" },
+  white: { label: "White", hex: "#ffffff" },
+  stone: { label: "Stone", hex: "#ecebe6" },
+  sage: { label: "Sage", hex: "#e9eee3" },
+};
 
 export interface Settings {
   size: number;
   ink: Ink;
+  paper: Paper;
 }
 
 export function lineHeight(size: number) {

@@ -1,4 +1,4 @@
-import { INKS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, type Ink, type Settings } from "./page";
+import { INKS, PAPERS, SIZE_DEFAULT, SIZE_MAX, SIZE_MIN, type Ink, type Paper, type Settings } from "./page";
 
 const KEY = "journal-hand:v1";
 
@@ -6,7 +6,7 @@ export interface Saved extends Settings {
   text: string;
 }
 
-export const DEFAULTS: Saved = { text: "", size: SIZE_DEFAULT, ink: "navy" };
+export const DEFAULTS: Saved = { text: "", size: SIZE_DEFAULT, ink: "navy", paper: "cream" };
 
 export function loadSaved(): Saved {
   try {
@@ -18,6 +18,7 @@ export function loadSaved(): Saved {
       size:
         typeof v.size === "number" && v.size >= SIZE_MIN && v.size <= SIZE_MAX ? Math.round(v.size) : SIZE_DEFAULT,
       ink: v.ink && v.ink in INKS ? (v.ink as Ink) : "navy",
+      paper: typeof v.paper === "string" && v.paper in PAPERS ? (v.paper as Paper) : "cream",
     };
   } catch {
     return DEFAULTS;

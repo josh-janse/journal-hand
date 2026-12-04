@@ -20,7 +20,7 @@ import {
   MARGIN_X,
   PAGE_H,
   PAGE_W,
-  PAPER_HEX,
+  PAPERS,
   UPM,
   baselineOffset,
   lineHeight,
@@ -81,7 +81,7 @@ function pathOps(d: string): PDFOperator[] {
 }
 
 export async function buildPdf(text: string, settings: Settings, shaper: Shaper): Promise<Uint8Array> {
-  const { size, ink } = settings;
+  const { size, ink, paper } = settings;
   const L = lineHeight(size);
   const bo = baselineOffset(size);
   const s = size / UPM;
@@ -96,7 +96,7 @@ export async function buildPdf(text: string, settings: Settings, shaper: Shaper)
 
   for (const lines of pages) {
     const page = doc.addPage([PAGE_W, PAGE_H]);
-    page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: hexToRgb(PAPER_HEX) });
+    page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: hexToRgb(PAPERS[paper].hex) });
     const ops: PDFOperator[] = [pushGraphicsState(), setFillingRgbColor(inkRgb.red, inkRgb.green, inkRgb.blue)];
     lines.forEach((line, k) => {
       const baseY = PAGE_H - (MARGIN_TOP + k * L + bo);

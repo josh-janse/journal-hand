@@ -99,13 +99,14 @@ export function WakeSlider(props: {
 
 export function InkDots<T extends string>(props: {
   label: string;
+  kind?: "ink" | "paper";
   value: T;
   options: { value: T; label: string; hex: string }[];
   onChange: (v: T) => void;
 }) {
   const name = useId();
   return (
-    <fieldset className="ink-dots">
+    <fieldset className={props.kind === "paper" ? "ink-dots paper-dots" : "ink-dots"}>
       <legend className="sr-only">{props.label}</legend>
       {props.options.map((o) => {
         const checked = o.value === props.value;
@@ -116,7 +117,7 @@ export function InkDots<T extends string>(props: {
               name={name}
               value={o.value}
               checked={checked}
-              aria-label={`${o.label} ink`}
+              aria-label={`${o.label} ${props.kind === "paper" ? "paper" : "ink"}`}
               onChange={() => props.onChange(o.value)}
             />
             <motion.span

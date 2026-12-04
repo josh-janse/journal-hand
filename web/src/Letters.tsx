@@ -260,7 +260,7 @@ export default function Letters() {
       .then((b) => setFont(parse(b)))
       .catch((e) => setError(String(e)));
     return () => {
-      document.title = "Journal Hand";
+      document.title = "Journal";
     };
   }, []);
 

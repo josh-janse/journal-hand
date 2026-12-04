@@ -1,13 +1,32 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fontBytes, loadFontFace } from "./font";
-import { INKS, SIZE_MAX, SIZE_MIN, TEXT_W, lineHeight, linesPerPage, normaliseText, type Ink } from "./page";
+import {
+  INKS,
+  PAPERS,
+  SIZE_MAX,
+  SIZE_MIN,
+  TEXT_W,
+  lineHeight,
+  linesPerPage,
+  normaliseText,
+  type Ink,
+  type Paper,
+} from "./page";
 import type { Shaper } from "./shape";
 import { loadSaved, save } from "./storage";
 import { InkDots, WakeSlider } from "./controls";
 
 const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
+const paperOptions = (Object.keys(PAPERS) as Paper[]).map((k) => ({ value: k, ...PAPERS[k] }));
+
+function today() {
+  const d = new Date();
+  const weekday = d.toLocaleDateString("en-ZA", { weekday: "long" });
+  const month = d.toLocaleDateString("en-ZA", { month: "long" });
+  return `${weekday} ${d.getDate()} ${month} ${d.getFullYear()}`;
+}
 const iconUrl = `${import.meta.env.BASE_URL}favicon.svg`;
 
 let shaperPromise: Promise<Shaper> | null = null;
@@ -39,6 +58,8 @@ export default function Writer() {
   const [text, setText] = useState(initial.text);
   const [size, setSize] = useState(initial.size);
   const [ink, setInk] = useState<Ink>(initial.ink);
+  const [paper, setPaper] = useState<Paper>(initial.paper);
+  const date = useMemo(today, []);
   const [lines, setLines] = useState(1);
   const [immersive, setImmersive] = useState(false);
   const [fontReady, setFontReady] = useState(false);
@@ -92,9 +113,19 @@ export default function Writer() {
 
   // Autosave (debounced).
   useEffect(() => {
-    const t = setTimeout(() => save({ text, size, ink }), 300);
+    const t = setTimeout(() => save({ text, size, ink, paper }), 300);
     return () => clearTimeout(t);
-  }, [text, size, ink]);
+  }, [text, size, ink, paper]);
+
+  // The paper colour fills the whole window, including overscroll and the browser chrome.
+  useEffect(() => {
+    const hex = PAPERS[paper].hex;
+    document.documentElement.style.setProperty("--page-bg", hex);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", hex);
+    return () => {
+      document.documentElement.style.removeProperty("--page-bg");
+    };
+  }, [paper]);
 
   const L = lineHeight(size);
   const perPage = linesPerPage(size);
@@ -131,7 +162,11 @@ export default function Writer() {
       top = n.offsetTop;
     }
     const baseline = top + 0.8 * fs;
-    setCaret({ x, y: baseline - 0.74 * fs, h: 0.92 * fs, w: Math.max(2, fs * 0.07) });
+    // Snap to device pixels so the bar is crisp, never smeared across two pixel columns.
+    const dpr = window.devicePixelRatio || 1;
+    const snap = (v: number) => Math.round(v * dpr) / dpr;
+    const w = Math.max(2, Math.round(fs * 0.055 * dpr) / dpr);
+    setCaret({ x: snap(x - w / 2), y: snap(baseline - 0.78 * fs), h: snap(0.98 * fs), w });
 
     if (!fontReady || !sel.collapsed) return;
     if (!sel.focused && !firstCentre.current) return;
@@ -158,7 +193,7 @@ export default function Writer() {
     setExportState("working");
     try {
       const [shaper, { buildPdf }] = await Promise.all([getShaper(), import("./pdf")]);
-      const bytes = await buildPdf(text, { size, ink }, shaper);
+      const bytes = await buildPdf(text, { size, ink, paper }, shaper);
       const d = new Date();
       const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       download(bytes, `journal-${stamp}.pdf`);
@@ -197,6 +232,7 @@ export default function Writer() {
   return (
     <div
       className={immersive ? "writer immersive" : "writer"}
+      style={{ "--paper": PAPERS[paper].hex } as React.CSSProperties}
       onPointerMove={onPointerMove}
       onPointerDown={onPaperDown}
     >
@@ -207,7 +243,8 @@ export default function Writer() {
       >
         <span className="brand">
           <img src={iconUrl} alt="" width={22} height={22} />
-          Journal Hand
+          <span className="sr-only">Journal, </span>
+          {date}
         </span>
         <span className="stats" aria-live="polite">
           {words} {words === 1 ? "word" : "words"} · {pages} {pages === 1 ? "page" : "pages"}
@@ -263,13 +300,14 @@ export default function Writer() {
                 }}
               />
               {sel.focused && sel.collapsed && (
-                <motion.span
+                <span
                   className={typing ? "caret typing" : "caret"}
                   aria-hidden="true"
-                  initial={false}
-                  style={{ rotate: 8 }}
-                  animate={{ x: caret.x, y: caret.y, height: caret.h, width: caret.w }}
-                  transition={{ type: "spring", stiffness: 900, damping: 52, mass: 0.45 }}
+                  style={{
+                    transform: `translate(${caret.x}px, ${caret.y}px)`,
+                    width: caret.w,
+                    height: caret.h,
+                  }}
                 />
               )}
             </div>
@@ -290,6 +328,8 @@ export default function Writer() {
         <WakeSlider label="Size" value={size} min={SIZE_MIN} max={SIZE_MAX} unit="points" onChange={setSize} />
         <span className="divider" aria-hidden="true" />
         <InkDots label="Ink colour" value={ink} options={inkOptions} onChange={setInk} />
+        <span className="divider" aria-hidden="true" />
+        <InkDots kind="paper" label="Paper colour" value={paper} options={paperOptions} onChange={setPaper} />
         <motion.button
           type="button"
           className="pill-button"

@@ -1,36 +1,72 @@
-// Draws the favicon and app icon from the font's own glyphs: bun scripts/make-icons.ts
-// Writes public/favicon.svg; render PNGs with: magick -background none public/favicon.svg -resize 180x180 public/apple-touch-icon.png
+// Draws the favicon and the share (Open Graph) image from the font's own glyphs, shaped with
+// HarfBuzz so joins are real: bun scripts/make-icons.ts
+// Writes public/favicon.svg, public/apple-touch-icon.png, public/icon-512.png and public/og.png
+// (PNGs are rendered with ImageMagick's `magick`).
 import * as hb from "harfbuzzjs";
+import { execFileSync } from "child_process";
 import { readFileSync, writeFileSync } from "fs";
 import { fileURLToPath } from "url";
 import { createShaper } from "../src/shape";
 
-const TEXT = process.argv[2] ?? "a";
-const out = process.argv[3] ?? fileURLToPath(new URL("../public/favicon.svg", import.meta.url));
+const pub = (f: string) => fileURLToPath(new URL(`../public/${f}`, import.meta.url));
 const bytes = readFileSync(new URL("../../fonts/JournalHand-Regular.otf", import.meta.url));
-const shaper = await createShaper(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, hb);
+const shaper = await createShaper(
+  bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer,
+  hb,
+);
 
-// Shape the text, then fit its ink box into the tile.
-const { glyphs } = shaper.shape(TEXT);
-const nums = (d: string) => (d.match(/-?\d*\.?\d+/g) ?? []).map(Number);
-let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-const parts = glyphs.map((g) => {
-  const d = shaper.path(g.gid);
-  const n = nums(d);
-  for (let i = 0; i < n.length; i += 2) {
-    x0 = Math.min(x0, n[i] + g.x); x1 = Math.max(x1, n[i] + g.x);
-    y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]);
-  }
-  return `<path transform="translate(${g.x} 0)" d="${d}"/>`;
-});
-const T = 512, pad = 92;
-const s = Math.min((T - 2 * pad) / (x1 - x0), (T - 2 * pad) / (y1 - y0));
-const tx = (T - (x1 - x0) * s) / 2 - x0 * s;
-const ty = (T + (y1 - y0) * s) / 2 + y0 * s;
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}">
-<rect width="${T}" height="${T}" rx="116" fill="#1d2b5e"/>
-<g fill="#faf4e6" transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${s.toFixed(4)} ${(-s).toFixed(4)})">${parts.join("")}</g>
+const NAVY = "#1d2b5e";
+const CREAM = "#faf4e6";
+
+/** Shaped text as SVG paths (font units, y up) plus its ink box. */
+function ink(text: string) {
+  const { glyphs } = shaper.shape(text);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const paths = glyphs.map((g) => {
+    const d = shaper.path(g.gid);
+    const n = (d.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    for (let i = 0; i < n.length; i += 2) {
+      x0 = Math.min(x0, n[i] + g.x);
+      x1 = Math.max(x1, n[i] + g.x);
+      y0 = Math.min(y0, n[i + 1]);
+      y1 = Math.max(y1, n[i + 1]);
+    }
+    return `<path transform="translate(${g.x} 0)" d="${d}"/>`;
+  });
+  return { paths: paths.join(""), x0, x1, y0, y1 };
+}
+
+/** Fit text into a box (bw x bh) centred in a W x H canvas. `stroke` thickens it (font units). */
+function placed(text: string, W: number, H: number, bw: number, bh: number, fill: string, stroke = 0) {
+  const t = ink(text);
+  const s = Math.min(bw / (t.x1 - t.x0 + stroke), bh / (t.y1 - t.y0 + stroke));
+  const tx = (W - (t.x1 - t.x0) * s) / 2 - t.x0 * s;
+  const ty = (H + (t.y1 - t.y0) * s) / 2 + t.y0 * s;
+  const st = stroke ? ` stroke="${fill}" stroke-width="${stroke}" stroke-linejoin="round"` : "";
+  return `<g fill="${fill}"${st} transform="translate(${tx.toFixed(1)} ${ty.toFixed(1)}) scale(${s.toFixed(4)} ${(-s).toFixed(4)})">${t.paths}</g>`;
+}
+
+// Favicon: a lowercase j, cream on navy, thickened a little so it holds up at 16 px.
+const T = 512;
+const favicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${T} ${T}">
+<rect width="${T}" height="${T}" rx="116" fill="${NAVY}"/>
+${placed("j", T, T, 330, 410, CREAM, 80)}
 </svg>
 `;
-writeFileSync(out, svg);
-console.log("wrote", out);
+writeFileSync(pub("favicon.svg"), favicon);
+
+// Share image: "journal" in navy on cream paper, 1200 x 630.
+const og = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+<rect width="1200" height="630" fill="${CREAM}"/>
+${placed("journal", 1200, 630, 820, 300, NAVY)}
+</svg>
+`;
+const ogSvg = fileURLToPath(new URL("../og.tmp.svg", import.meta.url));
+writeFileSync(ogSvg, og);
+
+const magick = (args: string[]) => execFileSync("magick", args, { stdio: "inherit" });
+magick(["-background", "none", pub("favicon.svg"), "-resize", "180x180", pub("apple-touch-icon.png")]);
+magick(["-background", "none", pub("favicon.svg"), "-resize", "512x512", pub("icon-512.png")]);
+magick(["-density", "96", ogSvg, "-resize", "1200x630!", pub("og.png")]);
+execFileSync("rm", [ogSvg]);
+console.log("wrote favicon.svg, apple-touch-icon.png, icon-512.png, og.png");

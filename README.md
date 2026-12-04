@@ -67,10 +67,11 @@ Needs `opencv-python-headless numpy scipy fonttools scikit-image pillow potracer
 ## Writing app (`web/`)
 
 A focused, full-screen page for writing in Journal Hand and saving it as an A4 PDF. The whole
-screen is cream paper and works like a typewriter: the line you're writing stays in the middle of
+screen is paper (cream, white, stone or sage) and works like a typewriter: the line you're writing stays in the middle of
 the screen, and the text above and below fades towards the edges. While you type, the toolbar and
-header fade away; move the mouse (or press Esc) to bring them back. The caret is drawn by the app:
-a soft, slanted pen-nib bar that glides between positions and breathes when you pause. Ink comes
+header fade away; move the mouse (or press Esc) to bring them back. The header shows today's date. The caret is drawn by
+the app so it can be sized for handwriting: a plain bar in the ink colour, snapped to whole pixels
+so it stays crisp, solid while you type and blinking when you pause. Ink comes
 in navy, black, sepia or teal. The size control is a thumbless "wake" slider with a rolling counter,
 after the bencho.dev blocks of the same names. Text and settings are kept in the browser
 (localStorage).
@@ -87,8 +88,8 @@ without copying anything.
 
 **Export PDF** shapes every line with HarfBuzz (harfbuzzjs, the engine Chrome uses), so `calt`
 picks the same join forms and `liga` the same pairs as on screen. It breaks lines with
-HarfBuzz-measured widths and draws each glyph as a vector outline with pdf-lib, at the same size and
-ink as the page. The writing column on screen is the PDF's text block scaled to the window, so
+HarfBuzz-measured widths and draws each glyph as a vector outline with pdf-lib, at the same size, ink
+and paper colour as the page. The writing column on screen is the PDF's text block scaled to the window, so
 lines wrap where they will in the PDF, at phone and desktop width. Line breaks were checked against Chrome on
 about 10,000 lines: at desktop width about 1 line in 4,000 can wrap one word differently (a line
 within a tenth of a point of the margin), at phone width none did. A faint dashed "page 2" line shows where
@@ -97,9 +98,9 @@ doesn't have (é, %, @, # and so on) show on screen in a fallback face but are l
 the app lists them after an export.
 `bun scripts/export-test.ts out.pdf [size]` builds a PDF without a browser.
 
-The favicon and app icon are the font's own "a", cream on navy: `bun scripts/make-icons.ts` redraws
-`web/public/favicon.svg` from the current font (render the PNGs from it with `magick`, see the
-script).
+The favicon and app icon are the font's own "j", cream on navy, and the share image says "journal"
+in the hand. `bun scripts/make-icons.ts` redraws them all from the current font (needs ImageMagick).
+Once the site has a domain, make `og:image` in `web/index.html` an absolute URL.
 
 **Letters page:** open `#/letters` (for example `http://localhost:5173/#/letters`). It isn't
 linked from anywhere. It reads the glyph list from the font at runtime and shows every lowercase

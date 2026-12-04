@@ -63,3 +63,33 @@ down), bringing g, j, q and y to about -400 and f and p to about -300.
 Build (from `pipeline/`): `python build.py ../fonts/JournalHand-Regular.otf`, then
 `python check_joins.py ../fonts/JournalHand-Regular.otf` and `python preview.py ..`.
 Needs `opencv-python-headless numpy scipy fonttools scikit-image pillow potracer` (and `uharfbuzz` for the check).
+
+## Writing app (`web/`)
+
+A small page for writing in Journal Hand and saving it as a PDF: an A4 sheet of plain cream paper, in
+navy, black, sepia or teal ink. The toolbar fades while you type and comes back when you
+move the mouse. Text and settings are kept in the browser (localStorage).
+
+```
+cd web
+bun install
+bun run dev      # http://localhost:5173
+bun run build    # static site in web/dist (hash routing, relative paths)
+```
+
+The app loads the font straight from `fonts/JournalHand-Regular.otf`, so a rebuilt font shows up
+without copying anything.
+
+**Export PDF** shapes every line with HarfBuzz (harfbuzzjs, the engine Chrome uses), so `calt`
+picks the same join forms and `liga` the same pairs as on screen. It breaks lines with
+HarfBuzz-measured widths and draws each glyph as a vector outline with pdf-lib, at the same size,
+margins and ink as the page. The sheet scales with the window but the layout is in
+points, so lines wrap the same at phone and desktop width. A dashed "page 2" mark shows where the
+PDF will start a new page. Text in the PDF is drawn as shapes, so it can't be selected or searched.
+`bun scripts/export-test.ts out.pdf [size]` builds a PDF without a browser.
+
+**Letters page:** open `#/letters` (for example `http://localhost:5173/#/letters`). It isn't
+linked from anywhere. It reads the glyph list from the font at runtime and shows every lowercase
+letter in its six join forms, the pair ligatures, capitals, digits and punctuation. Click a glyph
+for a large view with baseline, x-height, cap height, descent and advance-width guides; arrow keys
+step through glyphs and Esc closes.

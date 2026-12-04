@@ -21,8 +21,6 @@ import {
   PAGE_H,
   PAGE_W,
   PAPERS,
-  DATE_BASELINE,
-  DATE_SIZE,
   UPM,
   baselineOffset,
   lineHeight,
@@ -114,14 +112,16 @@ export async function buildPdf(
     const page = doc.addPage([PAGE_W, PAGE_H]);
     page.drawRectangle({ x: 0, y: 0, width: PAGE_W, height: PAGE_H, color: hexToRgb(PAPERS[paper].hex) });
     const ops: PDFOperator[] = [pushGraphicsState(), setFillingRgbColor(inkRgb.red, inkRgb.green, inkRgb.blue)];
+    // The date, at the writing's size, on the line just above the first line of page 1.
     if (date && pageIndex === 0) {
-      const ds = DATE_SIZE / UPM;
+      const ds = s;
+      const dateY = PAGE_H - (MARGIN_TOP + bo - L);
       for (const g of shaper.shape(date).glyphs) {
         const gops = g.gid === 0 ? [] : glyphOps(g.gid);
         if (gops.length === 0) continue;
         ops.push(
           pushGraphicsState(),
-          concatTransformationMatrix(ds, 0, 0, ds, MARGIN_X + g.x * ds, PAGE_H - DATE_BASELINE),
+          concatTransformationMatrix(ds, 0, 0, ds, MARGIN_X + g.x * ds, dateY),
           ...gops,
           fill(),
           popGraphicsState(),

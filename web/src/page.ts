@@ -18,10 +18,6 @@ export const SIZE_MAX = 36;
 export const SIZE_DEFAULT = 22;
 export const LINE_RATIO = 1.6;
 
-// The entry date sits in the top-left corner of the first PDF page, in the margin above the text.
-export const DATE_SIZE = 16;
-export const DATE_BASELINE = 44; // from the top of the page
-
 /** A date as day.month.year, e.g. 4.12.26. */
 export function shortDate(d = new Date()) {
   return `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(-2)}`;

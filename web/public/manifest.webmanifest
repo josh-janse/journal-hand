@@ -1,0 +1,12 @@
+{
+  "name": "Journal Hand",
+  "short_name": "Journal Hand",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#efefee",
+  "theme_color": "#efefee",
+  "icons": [
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

@@ -18,7 +18,7 @@ import {
 } from "./page";
 import type { Shaper } from "./shape";
 import { loadSaved, save } from "./storage";
-import { InkDots, TickSlider } from "./controls";
+import { InkDots, WakeSlider } from "./controls";
 
 const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
@@ -54,12 +54,42 @@ export default function Writer() {
   const mirrorRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const nextRef = useRef<HTMLSpanElement>(null);
+  const fromInput = useRef(false);
+  const typingTimer = useRef<number>(0);
+  const [sel, setSel] = useState({ pos: initial.text.length, collapsed: true, focused: false });
+  const [caret, setCaret] = useState({ x: 0, y: 0, h: 0, w: 2 });
+  const [typing, setTyping] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     loadFontFace()
       .then(() => setFontReady(true))
       .catch(() => setFontReady(true));
     if (window.matchMedia("(pointer: fine)").matches) areaRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // Follow the textarea's selection so the custom caret can be drawn.
+  useEffect(() => {
+    const read = () => {
+      const a = areaRef.current;
+      if (!a) return;
+      setSel({
+        pos: a.selectionEnd,
+        collapsed: a.selectionStart === a.selectionEnd,
+        focused: document.activeElement === a,
+      });
+    };
+    document.addEventListener("selectionchange", read);
+    const a = areaRef.current;
+    a?.addEventListener("focus", read);
+    a?.addEventListener("blur", read);
+    return () => {
+      document.removeEventListener("selectionchange", read);
+      a?.removeEventListener("focus", read);
+      a?.removeEventListener("blur", read);
+    };
   }, []);
 
   // Autosave (debounced).
@@ -85,6 +115,36 @@ export default function Writer() {
     return () => ro.disconnect();
   }, [fontReady]);
 
+  // Place the caret from a hidden copy of the text with an empty marker at the selection.
+  const pos = Math.min(sel.pos, text.length);
+  useLayoutEffect(() => {
+    const a = anchorRef.current;
+    const n = nextRef.current;
+    if (!a || !n) return;
+    const fs = parseFloat(getComputedStyle(a).fontSize);
+    let x = a.offsetLeft;
+    let top = a.offsetTop;
+    const next = text[pos];
+    // At a soft wrap the caret belongs at the start of the next line, like the native one.
+    if (next && next !== "\n" && n.offsetTop > top + 1) {
+      x = n.offsetLeft;
+      top = n.offsetTop;
+    }
+    const baseline = top + 0.8 * fs;
+    setCaret({ x, y: baseline - 0.74 * fs, h: 0.92 * fs, w: Math.max(2, fs * 0.07) });
+
+    // Typewriter scrolling: while typing, keep the line you're on in a calm band of the screen.
+    if (fromInput.current && areaRef.current) {
+      fromInput.current = false;
+      const vy = areaRef.current.getBoundingClientRect().top + baseline;
+      const h = window.innerHeight;
+      if (vy > h * 0.62 || vy < h * 0.18) {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollBy({ top: vy - h * 0.45, behavior: reduce ? "auto" : "smooth" });
+      }
+    }
+  }, [pos, text, size, fontReady, lines]);
+
   const pages = Math.max(1, Math.ceil(lines / perPage));
   const sheetH = Math.max(PAGE_H, MARGIN_TOP + lines * L + MARGIN_BOTTOM + L);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
@@ -106,6 +166,13 @@ export default function Writer() {
       const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       download(bytes, `journal-${stamp}.pdf`);
       setExportState("done");
+      const missing = [...new Set(text.replace(/\s/g, ""))].filter((c) =>
+        shaper.shape(c).glyphs.some((g) => g.gid === 0),
+      );
+      if (missing.length) {
+        setNotice(`Not in the font, so left out of the PDF: ${missing.join(" ")}`);
+        setTimeout(() => setNotice(null), 6000);
+      }
     } catch (err) {
       console.error(err);
       setExportState("error");
@@ -145,8 +212,8 @@ export default function Writer() {
       </motion.header>
 
       <main className="desk">
-        <div className="sheet-wrap">
-          <div className={fontReady ? "sheet ready" : "sheet"} style={sheetStyle}>
+        <div className={fontReady ? "sheet-wrap ready" : "sheet-wrap"}>
+          <div className="sheet" style={sheetStyle}>
             <svg
               className="sheet-marks"
               viewBox={`0 0 ${PAGE_W} ${sheetH}`}
@@ -170,6 +237,12 @@ export default function Writer() {
               <div ref={mirrorRef} className="mirror" aria-hidden="true">
                 {text + "​"}
               </div>
+              <div className="mirror" aria-hidden="true">
+                {text.slice(0, pos)}
+                <span ref={anchorRef} />
+                <span ref={nextRef}>{text.slice(pos, pos + 1)}</span>
+                {text.slice(pos + 1) + "​"}
+              </div>
               <textarea
                 ref={areaRef}
                 className="page-text"
@@ -179,8 +252,15 @@ export default function Writer() {
                 spellCheck={false}
                 autoCorrect="off"
                 autoCapitalize="sentences"
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setImmersive((v) => !v);
+                }}
                 onChange={(e) => {
                   setImmersive(true);
+                  fromInput.current = true;
+                  setTyping(true);
+                  window.clearTimeout(typingTimer.current);
+                  typingTimer.current = window.setTimeout(() => setTyping(false), 650);
                   const v = normaliseText(e.target.value);
                   if (v !== e.target.value) {
                     const pos = e.target.selectionStart - (e.target.value.length - v.length);
@@ -189,6 +269,15 @@ export default function Writer() {
                   } else setText(v);
                 }}
               />
+              {sel.focused && sel.collapsed && (
+                <motion.span
+                  className={typing ? "caret typing" : "caret"}
+                  aria-hidden="true"
+                  initial={false}
+                  animate={{ x: caret.x, y: caret.y, height: caret.h, width: caret.w }}
+                  transition={{ type: "spring", stiffness: 900, damping: 52, mass: 0.45 }}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -202,7 +291,7 @@ export default function Writer() {
         transition={spring}
         onFocus={wake}
       >
-        <TickSlider label="Size" value={size} min={SIZE_MIN} max={SIZE_MAX} unit="points" onChange={setSize} />
+        <WakeSlider label="Size" value={size} min={SIZE_MIN} max={SIZE_MAX} unit="points" onChange={setSize} />
         <span className="divider" aria-hidden="true" />
         <InkDots label="Ink colour" value={ink} options={inkOptions} onChange={setInk} />
         <motion.button
@@ -233,6 +322,20 @@ export default function Writer() {
           </AnimatePresence>
         </motion.button>
       </motion.div>
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            className="toast"
+            role="status"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={spring}
+          >
+            {notice}
+          </motion.div>
+        )}
+      </AnimatePresence>
       <span className="sr-only" aria-live="polite">
         {exportState === "done" ? "PDF downloaded" : exportState === "error" ? "Export failed" : ""}
       </span>

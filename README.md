@@ -67,8 +67,12 @@ Needs `opencv-python-headless numpy scipy fonttools scikit-image pillow potracer
 ## Writing app (`web/`)
 
 A small page for writing in Journal Hand and saving it as a PDF: an A4 sheet of plain cream paper, in
-navy, black, sepia or teal ink. The toolbar fades while you type and comes back when you
-move the mouse. Text and settings are kept in the browser (localStorage).
+navy, black, sepia or teal ink. While you type, the toolbar and header fade, the desk
+dims a little and the page scrolls to keep your line in a calm band of the screen; move the mouse
+(or press Esc) to bring the toolbar back. The caret is drawn by the app: a soft, slanted pen-nib
+bar that glides between positions and breathes when you pause. The size control is a thumbless
+"wake" slider with a rolling counter, after the bencho.dev blocks of the same names. Text and
+settings are kept in the browser (localStorage).
 
 ```
 cd web
@@ -84,9 +88,17 @@ without copying anything.
 picks the same join forms and `liga` the same pairs as on screen. It breaks lines with
 HarfBuzz-measured widths and draws each glyph as a vector outline with pdf-lib, at the same size,
 margins and ink as the page. The sheet scales with the window but the layout is in
-points, so lines wrap the same at phone and desktop width. A dashed "page 2" mark shows where the
-PDF will start a new page. Text in the PDF is drawn as shapes, so it can't be selected or searched.
+points, so lines wrap the same at phone and desktop width. Line breaks were checked against Chrome on
+about 10,000 lines: at desktop width about 1 line in 4,000 can wrap one word differently (a line
+within a tenth of a point of the margin), at phone width none did. A dashed "page 2" mark shows where the
+PDF will start a new page. Text in the PDF is drawn as shapes, so it can't be selected or searched. Characters the font
+doesn't have (é, %, @, # and so on) show on screen in a fallback face but are left out of the PDF;
+the app lists them after an export.
 `bun scripts/export-test.ts out.pdf [size]` builds a PDF without a browser.
+
+The favicon and app icon are the font's own "a", cream on navy: `bun scripts/make-icons.ts` redraws
+`web/public/favicon.svg` from the current font (render the PNGs from it with `magick`, see the
+script).
 
 **Letters page:** open `#/letters` (for example `http://localhost:5173/#/letters`). It isn't
 linked from anywhere. It reads the glyph list from the font at runtime and shows every lowercase

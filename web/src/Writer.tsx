@@ -1,27 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fontBytes, loadFontFace } from "./font";
-import {
-  INKS,
-  MARGIN_BOTTOM,
-  MARGIN_TOP,
-  MARGIN_X,
-  PAGE_H,
-  PAGE_W,
-  SIZE_MAX,
-  SIZE_MIN,
-  TEXT_W,
-  lineHeight,
-  linesPerPage,
-  normaliseText,
-  type Ink,
-} from "./page";
+import { INKS, SIZE_MAX, SIZE_MIN, TEXT_W, lineHeight, linesPerPage, normaliseText, type Ink } from "./page";
 import type { Shaper } from "./shape";
 import { loadSaved, save } from "./storage";
 import { InkDots, WakeSlider } from "./controls";
 
 const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
+const iconUrl = `${import.meta.env.BASE_URL}favicon.svg`;
 
 let shaperPromise: Promise<Shaper> | null = null;
 function getShaper() {
@@ -42,6 +29,11 @@ function download(bytes: Uint8Array, name: string) {
 
 type ExportState = "idle" | "working" | "done" | "error";
 
+/**
+ * The whole screen is the paper. The writing column is the PDF's text block scaled to the
+ * window, so lines wrap where they will in the PDF, and the line you're on stays in the middle
+ * of the screen like a typewriter.
+ */
 export default function Writer() {
   const initial = useMemo(loadSaved, []);
   const [text, setText] = useState(initial.text);
@@ -51,23 +43,27 @@ export default function Writer() {
   const [immersive, setImmersive] = useState(false);
   const [fontReady, setFontReady] = useState(false);
   const [exportState, setExportState] = useState<ExportState>("idle");
-  const mirrorRef = useRef<HTMLDivElement>(null);
-  const areaRef = useRef<HTMLTextAreaElement>(null);
-  const lastPointer = useRef<{ x: number; y: number } | null>(null);
-  const anchorRef = useRef<HTMLSpanElement>(null);
-  const nextRef = useRef<HTMLSpanElement>(null);
-  const fromInput = useRef(false);
-  const typingTimer = useRef<number>(0);
   const [sel, setSel] = useState({ pos: initial.text.length, collapsed: true, focused: false });
   const [caret, setCaret] = useState({ x: 0, y: 0, h: 0, w: 2 });
   const [typing, setTyping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const nextRef = useRef<HTMLSpanElement>(null);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const typingTimer = useRef<number>(0);
+  const firstCentre = useRef(true);
 
   useEffect(() => {
     loadFontFace()
       .then(() => setFontReady(true))
       .catch(() => setFontReady(true));
-    if (window.matchMedia("(pointer: fine)").matches) areaRef.current?.focus({ preventScroll: true });
+    const a = areaRef.current;
+    if (a && window.matchMedia("(pointer: fine)").matches) {
+      a.focus({ preventScroll: true });
+      a.setSelectionRange(a.value.length, a.value.length);
+    }
   }, []);
 
   // Follow the textarea's selection so the custom caret can be drawn.
@@ -85,10 +81,12 @@ export default function Writer() {
     const a = areaRef.current;
     a?.addEventListener("focus", read);
     a?.addEventListener("blur", read);
+    a?.addEventListener("select", read);
     return () => {
       document.removeEventListener("selectionchange", read);
       a?.removeEventListener("focus", read);
       a?.removeEventListener("blur", read);
+      a?.removeEventListener("select", read);
     };
   }, []);
 
@@ -101,7 +99,7 @@ export default function Writer() {
   const L = lineHeight(size);
   const perPage = linesPerPage(size);
 
-  // Count the wrapped lines from the mirror so the sheet grows and page breaks can be marked.
+  // Count the wrapped lines from the mirror so the PDF page breaks can be marked.
   useLayoutEffect(() => {
     const el = mirrorRef.current;
     if (!el) return;
@@ -115,12 +113,14 @@ export default function Writer() {
     return () => ro.disconnect();
   }, [fontReady]);
 
-  // Place the caret from a hidden copy of the text with an empty marker at the selection.
+  // Place the caret from a hidden copy of the text with an empty marker at the selection,
+  // then scroll so that line sits in the middle of the screen.
   const pos = Math.min(sel.pos, text.length);
   useLayoutEffect(() => {
     const a = anchorRef.current;
     const n = nextRef.current;
-    if (!a || !n) return;
+    const area = areaRef.current;
+    if (!a || !n || !area) return;
     const fs = parseFloat(getComputedStyle(a).fontSize);
     let x = a.offsetLeft;
     let top = a.offsetTop;
@@ -133,20 +133,17 @@ export default function Writer() {
     const baseline = top + 0.8 * fs;
     setCaret({ x, y: baseline - 0.74 * fs, h: 0.92 * fs, w: Math.max(2, fs * 0.07) });
 
-    // Typewriter scrolling: while typing, keep the line you're on in a calm band of the screen.
-    if (fromInput.current && areaRef.current) {
-      fromInput.current = false;
-      const vy = areaRef.current.getBoundingClientRect().top + baseline;
-      const h = window.innerHeight;
-      if (vy > h * 0.62 || vy < h * 0.18) {
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        window.scrollBy({ top: vy - h * 0.45, behavior: reduce ? "auto" : "smooth" });
-      }
-    }
-  }, [pos, text, size, fontReady, lines]);
+    if (!fontReady || !sel.collapsed) return;
+    if (!sel.focused && !firstCentre.current) return;
+    const lineMiddle = area.getBoundingClientRect().top + baseline - 0.3 * fs;
+    const delta = lineMiddle - window.innerHeight / 2;
+    if (Math.abs(delta) < 2) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy({ top: delta, behavior: firstCentre.current || reduce ? "auto" : "smooth" });
+    firstCentre.current = false;
+  }, [pos, text, size, fontReady, lines, sel.collapsed, sel.focused]);
 
   const pages = Math.max(1, Math.ceil(lines / perPage));
-  const sheetH = Math.max(PAGE_H, MARGIN_TOP + lines * L + MARGIN_BOTTOM + L);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   const wake = useCallback(() => setImmersive(false), []);
@@ -180,60 +177,57 @@ export default function Writer() {
     setTimeout(() => setExportState("idle"), 2200);
   };
 
-  const sheetStyle = {
-    "--h": sheetH,
+  const columnStyle = {
     "--fs": size,
     "--lh": L,
     "--ink": INKS[ink].hex,
-    "--mx": MARGIN_X,
-    "--mt": MARGIN_TOP,
-    "--mb": MARGIN_BOTTOM,
     "--tw": TEXT_W,
-    "--pw": PAGE_W,
   } as React.CSSProperties;
+
+  // Clicking the paper outside the text puts you back at the end of what you've written.
+  const onPaperDown = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") wake();
+    const a = areaRef.current;
+    if (!a || e.target === a || (e.target as HTMLElement).closest(".toolbar, .topbar")) return;
+    e.preventDefault();
+    a.focus({ preventScroll: true });
+    a.setSelectionRange(a.value.length, a.value.length);
+  };
 
   return (
     <div
       className={immersive ? "writer immersive" : "writer"}
       onPointerMove={onPointerMove}
-      onPointerDown={(e) => {
-        if (e.pointerType !== "mouse" && e.target !== areaRef.current) wake();
-      }}
+      onPointerDown={onPaperDown}
     >
       <motion.header
         className="topbar"
         animate={{ opacity: immersive ? 0 : 1, y: immersive ? -8 : 0 }}
         transition={spring}
       >
-        <span className="brand">Journal Hand</span>
+        <span className="brand">
+          <img src={iconUrl} alt="" width={22} height={22} />
+          Journal Hand
+        </span>
         <span className="stats" aria-live="polite">
           {words} {words === 1 ? "word" : "words"} · {pages} {pages === 1 ? "page" : "pages"}
         </span>
       </motion.header>
 
-      <main className="desk">
-        <div className={fontReady ? "sheet-wrap ready" : "sheet-wrap"}>
-          <div className="sheet" style={sheetStyle}>
-            <svg
-              className="sheet-marks"
-              viewBox={`0 0 ${PAGE_W} ${sheetH}`}
-              preserveAspectRatio="none"
-              aria-hidden="true"
-            >
-              {Array.from({ length: pages - 1 }, (_, i) => {
-                const y = MARGIN_TOP + (i + 1) * perPage * L;
-                return (
-                  <g key={i} className="page-break">
-                    <line x1={10} x2={MARGIN_X - 14} y1={y} y2={y} />
-                    <line x1={PAGE_W - MARGIN_X + 14} x2={PAGE_W - 10} y1={y} y2={y} />
-                    <text x={12} y={y - 4}>
-                      page {i + 2}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+      <main className="paper">
+        <div className={fontReady ? "column-wrap ready" : "column-wrap"}>
+          <div className="column" style={columnStyle}>
             <div className="grow">
+              {Array.from({ length: pages - 1 }, (_, i) => (
+                <div
+                  key={i}
+                  className="page-break"
+                  style={{ top: `calc(${(i + 1) * perPage * L} * var(--u))` }}
+                  aria-hidden="true"
+                >
+                  <span>page {i + 2}</span>
+                </div>
+              ))}
               <div ref={mirrorRef} className="mirror" aria-hidden="true">
                 {text + "​"}
               </div>
@@ -257,15 +251,14 @@ export default function Writer() {
                 }}
                 onChange={(e) => {
                   setImmersive(true);
-                  fromInput.current = true;
                   setTyping(true);
                   window.clearTimeout(typingTimer.current);
                   typingTimer.current = window.setTimeout(() => setTyping(false), 650);
                   const v = normaliseText(e.target.value);
                   if (v !== e.target.value) {
-                    const pos = e.target.selectionStart - (e.target.value.length - v.length);
+                    const p = e.target.selectionStart - (e.target.value.length - v.length);
                     setText(v);
-                    requestAnimationFrame(() => areaRef.current?.setSelectionRange(pos, pos));
+                    requestAnimationFrame(() => areaRef.current?.setSelectionRange(p, p));
                   } else setText(v);
                 }}
               />
@@ -274,6 +267,7 @@ export default function Writer() {
                   className={typing ? "caret typing" : "caret"}
                   aria-hidden="true"
                   initial={false}
+                  style={{ rotate: 8 }}
                   animate={{ x: caret.x, y: caret.y, height: caret.h, width: caret.w }}
                   transition={{ type: "spring", stiffness: 900, damping: 52, mass: 0.45 }}
                 />
@@ -282,6 +276,8 @@ export default function Writer() {
           </div>
         </div>
       </main>
+      <div className="fade fade-top" aria-hidden="true" />
+      <div className="fade fade-bottom" aria-hidden="true" />
 
       <motion.div
         className="toolbar"
@@ -342,4 +338,3 @@ export default function Writer() {
     </div>
   );
 }
-

@@ -1,7 +1,6 @@
 :root {
   color-scheme: light;
   --canvas: #efefee;
-  --canvas-deep: #e4e2dd;
   --card: #ffffff;
   --text: #121214;
   --muted: #86868c;
@@ -13,8 +12,6 @@
   --radius-lg: 28px;
   --radius-md: 18px;
   --shadow-card: 0 1px 2px rgba(16, 16, 20, 0.04), 0 10px 30px rgba(16, 16, 20, 0.07);
-  --shadow-sheet: 0 1px 2px rgba(60, 45, 20, 0.06), 0 18px 50px rgba(60, 45, 20, 0.1);
-  --shadow-sheet-deep: 0 2px 4px rgba(60, 45, 20, 0.07), 0 30px 80px rgba(60, 45, 20, 0.16);
   --ui: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --hand: "Journal Hand", cursive;
 }
@@ -59,14 +56,10 @@ textarea {
 
 /* ---------- Writer ---------- */
 
+/* The whole screen is the paper. */
 .writer {
   min-height: 100dvh;
-  background: var(--canvas);
-  transition: background-color 1.4s ease;
-}
-
-.writer.immersive {
-  background: var(--canvas-deep);
+  background: var(--paper);
 }
 
 .writer.immersive {
@@ -80,14 +73,22 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 18px 24px;
+  padding: 16px 24px;
   font-size: 13px;
   font-weight: 600;
   pointer-events: none;
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   letter-spacing: -0.01em;
+}
+
+.brand img {
+  display: block;
+  border-radius: 6px;
 }
 
 .stats {
@@ -96,81 +97,76 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
-.desk {
-  padding: 64px 16px 168px;
+/* Half a screen of paper above and below, so the first and last lines can sit in the middle. */
+.paper {
+  padding: 50dvh 24px;
   display: flex;
   justify-content: center;
 }
 
-.sheet-wrap {
-  width: min(820px, 100%);
+.column-wrap {
+  width: min(680px, 100%);
   container-type: inline-size;
   opacity: 0;
-  translate: 0 18px;
-  transition:
-    opacity 0.6s ease,
-    translate 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.8s ease;
 }
 
-.sheet-wrap.ready {
+.column-wrap.ready {
   opacity: 1;
-  translate: 0 0;
 }
 
-.sheet {
-  --u: calc(100cqw / var(--pw));
-  position: relative;
-  width: 100%;
-  height: calc(var(--h) * var(--u));
-  background: var(--paper);
-  border-radius: 6px;
-  box-shadow: var(--shadow-sheet);
-  transition:
-    height 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 1.2s ease;
+/* The column is the PDF's text block scaled to fit, so wrapping matches the PDF. */
+.column {
+  --u: calc(100cqw / var(--tw));
 }
 
-.writer.immersive .sheet {
-  box-shadow: var(--shadow-sheet-deep);
-}
-
-.writer.immersive .page-break {
-  opacity: 0.35;
-}
-
-.page-break {
-  transition: opacity 1.2s ease;
-}
-
-.sheet-marks {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+/* Paper fades out towards the top and bottom edges, keeping the eye on the middle line. */
+.fade {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 34dvh;
+  z-index: 2;
   pointer-events: none;
 }
 
-.page-break line {
-  stroke: #c9b896;
-  stroke-dasharray: 3 3;
-  vector-effect: non-scaling-stroke;
+.fade-top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--paper) 18%, color-mix(in srgb, var(--paper) 0%, transparent));
 }
 
-.page-break text {
+.fade-bottom {
+  bottom: 0;
+  background: linear-gradient(to top, var(--paper) 18%, color-mix(in srgb, var(--paper) 0%, transparent));
+}
+
+.page-break {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, #b4a27c 45%, transparent);
+  pointer-events: none;
+  transition: opacity 1.2s ease;
+}
+
+.page-break span {
+  position: absolute;
+  right: 0;
+  top: -18px;
   font-family: var(--ui);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 600;
-  fill: #b4a27c;
-  letter-spacing: 0.02em;
+  color: #b4a27c;
+}
+
+.writer.immersive .page-break {
+  opacity: 0.3;
 }
 
 .grow {
-  position: absolute;
+  position: relative;
   isolation: isolate;
-  left: calc(var(--mx) * var(--u));
-  top: calc(var(--mt) * var(--u));
-  width: calc(var(--tw) * var(--u));
-  bottom: calc(var(--mb) * var(--u));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   cursor: text;
@@ -205,6 +201,7 @@ textarea {
 .page-text {
   width: 100%;
   height: 100%;
+  min-height: calc(var(--lh) * var(--u));
   resize: none;
   overflow: hidden;
   background: transparent;
@@ -223,7 +220,6 @@ textarea {
   background: color-mix(in srgb, var(--ink) 78%, transparent);
   pointer-events: none;
   transform-origin: 50% 100%;
-  rotate: 8deg;
   animation: caret-breathe 1.2s ease-in-out infinite;
 }
 
@@ -480,8 +476,8 @@ textarea {
   .topbar {
     padding: 14px 16px;
   }
-  .desk {
-    padding: 52px 8px 170px;
+  .paper {
+    padding: 50dvh 16px;
   }
   .toast {
     bottom: 150px;

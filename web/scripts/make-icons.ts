@@ -15,8 +15,6 @@ const shaper = await createShaper(
   hb,
 );
 
-const NAVY = "#1d2b5e";
-const CREAM = "#faf4e6";
 const INK = "#1c1c22";
 
 /** Shaped text as SVG paths (font units, y up) plus its ink box. */
@@ -56,10 +54,10 @@ ${placed(".", T, T, 250, 250, INK)}
 `;
 writeFileSync(pub("favicon.svg"), favicon);
 
-// Share image: "journal" in navy on cream paper, 1200 x 630.
+// Share image: "journal" in black ink on white, small and centred, 1200 x 630.
 const og = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
-<rect width="1200" height="630" fill="${CREAM}"/>
-${placed("journal", 1200, 630, 820, 300, NAVY)}
+<rect width="1200" height="630" fill="#ffffff"/>
+${placed("journal", 1200, 630, 420, 160, INK)}
 </svg>
 `;
 const ogSvg = fileURLToPath(new URL("../og.tmp.svg", import.meta.url));

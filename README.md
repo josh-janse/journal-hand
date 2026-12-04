@@ -99,7 +99,7 @@ the app lists them after an export.
 `bun scripts/export-test.ts out.pdf [size]` builds a PDF without a browser.
 
 The favicon and app icon are the hand's own full stop, black on white, and the share image says
-"journal" in the hand. `bun scripts/make-icons.ts` redraws them all from the current font (needs ImageMagick).
+"journal" in black on white, in the hand. `bun scripts/make-icons.ts` redraws them all from the current font (needs ImageMagick).
 Once the site has a domain, make `og:image` in `web/index.html` an absolute URL.
 
 **Letters page:** open `#/letters` (for example `http://localhost:5173/#/letters`). It isn't

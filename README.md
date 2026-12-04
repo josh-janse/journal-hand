@@ -69,7 +69,7 @@ Needs `opencv-python-headless numpy scipy fonttools scikit-image pillow potracer
 A focused, full-screen page for writing in Journal Hand and saving it as an A4 PDF. The whole
 screen is paper (cream, white, stone or sage) and works like a typewriter: the line you're writing stays in the middle of
 the screen, and the text above and below fades towards the edges. While you type, the toolbar and
-header fade away; move the mouse (or press Esc) to bring them back. The top left shows today's date in the hand (4.12.2026). The caret is drawn by
+header fade away; move the mouse (or press Esc) to bring them back. The top left shows today's date in the hand (4.12.26). The caret is drawn by
 the app so it can be sized for handwriting: a plain bar in the ink colour, snapped to whole pixels
 so it stays crisp, solid while you type and blinking when you pause. Ink comes
 in navy, black, sepia or teal. The size control is a thumbless "wake" slider with a rolling counter,

@@ -21,10 +21,10 @@ const spring = { type: "spring", stiffness: 420, damping: 30 } as const;
 const inkOptions = (Object.keys(INKS) as Ink[]).map((k) => ({ value: k, ...INKS[k] }));
 const paperOptions = (Object.keys(PAPERS) as Paper[]).map((k) => ({ value: k, ...PAPERS[k] }));
 
-/** Today as day.month.year, e.g. 4.12.2026. */
+/** Today as day.month.year, e.g. 4.12.26. */
 function today() {
   const d = new Date();
-  return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`;
+  return `${d.getDate()}.${d.getMonth() + 1}.${String(d.getFullYear()).slice(-2)}`;
 }
 
 let shaperPromise: Promise<Shaper> | null = null;

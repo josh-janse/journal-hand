@@ -85,7 +85,7 @@ textarea {
   font-size: 24px;
   font-weight: 400;
   line-height: 1;
-  color: color-mix(in srgb, var(--ink) 70%, transparent);
+  color: var(--ink);
 }
 
 .stats {
@@ -454,12 +454,17 @@ textarea {
   padding: 0 18px;
   border: 0;
   border-radius: 999px;
-  background: #111113;
-  color: #fff;
+  background: #ededee;
+  color: var(--text);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.2s ease;
+}
+
+.pill-button:hover {
+  background: #e3e3e5;
 }
 
 .pill-button > span {
